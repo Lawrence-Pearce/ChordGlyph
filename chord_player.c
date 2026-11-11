@@ -94,8 +94,7 @@ static size_t lrc_buffer_size;
 static size_t lrc_buffer_used, lrc_buffer_end;
 enum extention_types {CHORD, LRC8, SNC, TXT, NUM_TYPES, ID3_SYLT, ID3_USLT};
 static const char *extentions[NUM_TYPES] = {
-    ".chord", ".lrc8", ".snc", ".txt",
-};
+    ".chord"};
 static struct lrc_info {
     struct mp3entry *id3;
     long elapsed;
@@ -893,57 +892,7 @@ static bool parse_lrc_line(char *line, off_t file_offset)
     return true;
 }
 
-/* format:
- * \xa2\xe2hhmmssxx\xa2\xd0
- * line 1
- * line 2
- * \xa2\xe2hhmmssxx\xa2\xd0
- * line 3
- * ...
- */
-static bool parse_snc_line(char *line, off_t file_offset)
-{
-#define SNC_TAG_START "\xa2\xe2"
-#define SNC_TAG_END   "\xa2\xd0"
-
-    /* SNC_TAG can be dencoded, so use
-     * temp_buf which contains native data */
-    if (!rb->memcmp(temp_buf, SNC_TAG_START, 2)
-     && !rb->memcmp(temp_buf+10, SNC_TAG_END, 2)) /* time tag */
-    {
-        const char *pos = temp_buf+2; /* skip SNC_TAG_START */
-        int hh, mm, ss, xx;
-
-        hh = (pos[0]-'0')*10+(pos[1]-'0'); pos += 2;
-        mm = (pos[0]-'0')*10+(pos[1]-'0'); pos += 2;
-        ss = (pos[0]-'0')*10+(pos[1]-'0'); pos += 2;
-        xx = (pos[0]-'0')*10+(pos[1]-'0'); pos += 2;
-        pos += 2; /* skip SNC_TAG_END */
-
-        /* initialize */
-        struct lrc_line *lrc_line = alloc_buf(sizeof(struct lrc_line));
-        if (lrc_line == NULL)
-            return false;
-        lrc_line->file_offset = file_offset+2;
-        lrc_line->time_start = hh*3600000+mm*60000+ss*1000+xx*10;
-        lrc_line->old_time_start = lrc_line->time_start;
-        if (!add_lrc_line(lrc_line, ""))
-            return false;
-        if (pos[0]==0)
-            return true;
-
-        /* encode rest of line and add to buffer */
-        rb->iso_decode(pos, line, prefs.encoding, rb->strlen(pos)+1);
-    }
-    if (current.ll_head)
-    {
-        rb->strcat(line, "\n");
-        if (lrcbufadd(line, true) == NULL)
-            return false;
-    }
-    return true;
-}
-
+/* depreciated, will be removed */
 static bool parse_txt_line(char *line, off_t file_offset)
 {
     /* initialize */
@@ -968,17 +917,8 @@ static void load_lrc_file(void)
 
     switch(current.type)
     {
-        case LRC8:
-            encoding = UTF_8; /* .lrc8 is utf8 */
-            /* fall through */
         case CHORD:
             line_parser = parse_lrc_line;
-            break;
-        case SNC:
-            line_parser = parse_snc_line;
-            break;
-        case TXT:
-            line_parser = parse_txt_line;
             break;
         default:
             return;
@@ -1989,14 +1929,7 @@ static void save_changes(void)
                 lrc_line->file_offset = rb->lseek(fd, 0, SEEK_CUR);
                 lrc_line->old_time_start = lrc_line->time_start;
                 long t = lrc_line->time_start;
-                if (current.type == SNC)
-                {
-                    rb->fdprintf(fd, "%02ld%02ld%02ld%02ld", (t/3600000)%100,
-                                     (t/60000)%60, (t/1000)%60, (t/10)%100);
-                    /* skip time tag */
-                    curr += rb->read(fe, temp_buf, 8);
-                }
-                else /* LRC || LRC8 */
+                if (current.type == CHORD)
                 {
                     format_time_tag(temp_buf, t);
                     rb->fdprintf(fd, "[%s]", temp_buf);
@@ -2006,7 +1939,7 @@ static void save_changes(void)
                     rb->fdprintf(fd, "%s\n", get_lrc_str(lrc_line));
                 }
             }
-            if (current.type == CHORD || current.type == LRC8)
+            if (current.type == CHORD)
             {
                 /* skip both time tag and offset tag */
                 while (curr++<size && rb->read(fe, temp_buf, 1)==1)
