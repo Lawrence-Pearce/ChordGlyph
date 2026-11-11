@@ -26,42 +26,42 @@
 
 
 #define MAX_LINE_LEN    256
-#define LRC_BUFFER_SIZE 0x3000 /* 12 kiB */
+#define CHORD_BUFFER_SIZE 0x3000 /* 12 kiB */
 #if PLUGIN_BUFFER_SIZE >= 0x10000 /* no id3 support for low mem targets */
-/* define this to read lyrics in id3 tag */
-#define LRC_SUPPORT_ID3
+/* define this to read chords in id3 tag */
+#define CHORD_SUPPORT_ID3
 #endif
 /* define this to show debug info in menu */
-/* #define LRC_DEBUG */
+/* #define CHORD_DEBUG */
 
-enum lrc_screen {
+enum chord_screen {
     PLUGIN_OTHER = 0x200,
-    LRC_GOTO_MAIN,
-    LRC_GOTO_MENU,
-    LRC_GOTO_EDITOR,
+    CHORD_GOTO_MAIN,
+    CHORD_GOTO_MENU,
+    CHORD_GOTO_EDITOR,
 };
 
-struct lrc_word {
+struct chord_word {
     long time_start;
     short count;
     short width;
     unsigned char *word;
 };
 
-struct lrc_brpos {
+struct chord_brpos {
     short count;
     short width;
 };
 
-struct lrc_line {
+struct chord_line {
     long time_start;
     long old_time_start;
     off_t file_offset; /* offset of time tag in file */
     short nword;
     short width;
     short nline[NB_SCREENS];
-    struct lrc_line *next;
-    struct lrc_word *words;
+    struct chord_line *next;
+    struct chord_word *words;
 };
 
 struct preferences {
@@ -81,21 +81,20 @@ struct preferences {
     bool backlight_on;
 
     /* file settings */
-    char lrc_directory[64];
+    char chord_directory[64];
     int encoding;
-#ifdef LRC_SUPPORT_ID3
+#ifdef CHORD_SUPPORT_ID3
     bool read_id3;
 #endif
 };
 
 static struct preferences prefs, old_prefs;
-static unsigned char *lrc_buffer;
-static size_t lrc_buffer_size;
-static size_t lrc_buffer_used, lrc_buffer_end;
-enum extention_types {CHORD, LRC8, SNC, TXT, NUM_TYPES, ID3_SYLT, ID3_USLT};
-static const char *extentions[NUM_TYPES] = {
-    ".chord"};
-static struct lrc_info {
+static unsigned char *chord_buffer;
+static size_t chord_buffer_size;
+static size_t chord_buffer_used, chord_buffer_end;
+enum extention_types {CHORD, NUM_TYPES, ID3_SYLT, ID3_USLT};
+static const char *extentions[NUM_TYPES] = {".chord"};
+static struct chord_info {
     struct mp3entry *id3;
     long elapsed;
     long scroll;
@@ -103,33 +102,33 @@ static struct lrc_info {
     long ff_rewind;
     int  audio_status;
     char mp3_file[MAX_PATH];
-    char lrc_file[MAX_PATH];
-    char *title;  /* use lrc_buffer */
-    char *artist; /* use lrc_buffer */
+    char chord_file[MAX_PATH];
+    char *title;  /* use chord_buffer */
+    char *artist; /* use chord_buffer */
     enum extention_types type;
     long offset; /* msec */
     off_t offset_file_offset; /* offset of offset tag in file */
-    int  nlrcbrpos;
-    int  nlrcline;
-    struct lrc_line *ll_head, **ll_tail;
-    bool found_lrc;
-    bool loaded_lrc;
-    bool changed_lrc;
-    bool too_many_lines; /* true if nlrcline >= max_lrclines after calc pos */
-    bool wipe; /* false if lyrics is unsynched */
+    int  n_chord_brpos;
+    int  n_chord_line;
+    struct chord_line *ll_head, **ll_tail;
+    bool found_chord;
+    bool loaded_chord;
+    bool changed_chord;
+    bool too_many_lines; /* true if n_chord_line >= max_chord_lines after calc pos TODO: This isnt a thing?*/
+    bool wipe; /* false if chords is unsynched TODO: Is this needed? Chords always synced*/
 } current;
 static char temp_buf[MAX(MAX_LINE_LEN,MAX_PATH)];
 static int uifont = -1;
 static int font_ui_height = 1;
 static struct viewport vp_info[NB_SCREENS];
-static struct viewport vp_lyrics[NB_SCREENS];
+static struct viewport vp_chords[NB_SCREENS];
 
 #define AUDIO_PAUSE (current.audio_status & AUDIO_STATUS_PAUSE)
 #define AUDIO_PLAY  (current.audio_status & AUDIO_STATUS_PLAY)
 #define AUDIO_STOP  (!(current.audio_status & AUDIO_STATUS_PLAY))
 
 /*******************************
- * lrc_set_time
+ * chord_set_time
  *******************************/
 #define LST_SET_MSEC    0x00010000
 #define LST_SET_SEC     0x00020000
@@ -139,7 +138,7 @@ static struct viewport vp_lyrics[NB_SCREENS];
 #include "lib/pluginlib_actions.h"
 #define LST_SET_TIME    (LST_SET_MSEC|LST_SET_SEC|LST_SET_MIN|LST_SET_HOUR)
 #define LST_OFF_Y 1
-static int lrc_set_time(const char *title, const char *unit, long *pval,
+static int chord_set_time(const char *title, const char *unit, long *pval,
                  int step, int min, int max, int flags)
 {
     const struct button_mapping *lst_contexts[] = {
@@ -282,102 +281,102 @@ static void reset_current_data(void)
     current.artist = NULL;
     current.offset = 0;
     current.offset_file_offset = -1;
-    current.nlrcbrpos = 0;
-    current.nlrcline = 0;
+    current.n_chord_brpos = 0;
+    current.n_chord_line = 0;
     current.ll_head = NULL;
     current.ll_tail = &current.ll_head;
-    current.loaded_lrc = false;
-    current.changed_lrc = false;
+    current.loaded_chord = false;
+    current.changed_chord = false;
     current.too_many_lines = false;
-    lrc_buffer_used = 0;
-    lrc_buffer_end = lrc_buffer_size;
+    chord_buffer_used = 0;
+    chord_buffer_end = chord_buffer_size;
 }
 
-/* check space and add str to lrc_buffer.
+/* check space and add str to chord_buffer.
  * return NULL if there is not enough buffer. */
-static char *lrcbufadd(const char*str, bool join)
+static char *chord_buffer_add(const char*str, bool join)
 {
-    if (join) lrc_buffer_used--;
+    if (join) chord_buffer_used--;
     size_t siz = rb->strlen(str)+1;
-    char *pos = &lrc_buffer[lrc_buffer_used];
-    if (lrc_buffer_used + siz > lrc_buffer_end)
+    char *pos = &chord_buffer[chord_buffer_used];
+    if (chord_buffer_used + siz > chord_buffer_end)
         return NULL;
     rb->strcpy(pos, str);
-    lrc_buffer_used += siz;
+    chord_buffer_used += siz;
     return pos;
 }
 static void *alloc_buf(size_t siz)
 {
     siz = (siz+3) & ~3;
-    if (lrc_buffer_used + siz > lrc_buffer_end)
+    if (chord_buffer_used + siz > chord_buffer_end)
         return NULL;
-    lrc_buffer_end -= siz;
-    return &lrc_buffer[lrc_buffer_end];
+    chord_buffer_end -= siz;
+    return &chord_buffer[chord_buffer_end];
 }
-static void *new_lrc_word(long time_start, char *word, bool join)
+static void *new_chord_word(long time_start, char *word, bool join)
 {
-    struct lrc_word *lrc_word;
-    if ((lrc_word = alloc_buf(sizeof(struct lrc_word))) == NULL)
+    struct chord_word *chord_word;
+    if ((chord_word = alloc_buf(sizeof(struct chord_word))) == NULL)
         return NULL;
-    if ((lrc_word->word = lrcbufadd(word, join)) == NULL)
+    if ((chord_word->word = chord_buffer_add(word, join)) == NULL)
         return NULL;
-    lrc_word->time_start = time_start;
-    return lrc_word;
+    chord_word->time_start = time_start;
+    return chord_word;
 }
-static bool add_lrc_line(struct lrc_line *lrc_line, char *word)
+static bool add_chord_line(struct chord_line *chord_line, char *word)
 {
-    lrc_line->nword = 0;
-    lrc_line->next = NULL;
-    lrc_line->words = NULL;
+    chord_line->nword = 0;
+    chord_line->next = NULL;
+    chord_line->words = NULL;
     if (word)
     {
-        if ((lrc_line->words = new_lrc_word(-1, word, false)) == NULL)
+        if ((chord_line->words = new_chord_word(-1, word, false)) == NULL)
             return false;
-        lrc_line->nword++;
+        chord_line->nword++;
     }
-    *current.ll_tail = lrc_line;
-    current.ll_tail = &(lrc_line->next);
-    current.nlrcline++;
+    *current.ll_tail = chord_line;
+    current.ll_tail = &(chord_line->next);
+    current.n_chord_line++;
     return true;
 }
-static struct lrc_line *get_lrc_line(int idx)
+static struct chord_line *get_chord_line(int idx)
 {
-    static struct lrc_line *lrc_line = NULL;
+    static struct chord_line *chord_line = NULL;
     static int n = 0;
     if (idx < n)
     {
-        lrc_line = current.ll_head;
+        chord_line = current.ll_head;
         n = 0;
     }
-    while (n < idx && lrc_line)
+    while (n < idx && chord_line)
     {
-        lrc_line = lrc_line->next;
+        chord_line = chord_line->next;
         n++;
     }
-    return lrc_line;
+    return chord_line;
 }
-static char *get_lrc_str(struct lrc_line *lrc_line)
+static char *get_chord_str(struct chord_line *chord_line)
 {
-    return lrc_line->words[lrc_line->nword-1].word;
+    return chord_line->words[chord_line->nword-1].word;
 }
-static long get_time_start(struct lrc_line *lrc_line)
+static long get_time_start(struct chord_line *chord_line)
 {
-    if (!lrc_line) return current.length+20;
-    long time = lrc_line->time_start + current.offset;
+    if (!chord_line) return current.length+20;
+    long time = chord_line->time_start + current.offset;
     return time < 0? 0: time;
 }
-static void set_time_start(struct lrc_line *lrc_line, long time_start)
+static void set_time_start(struct chord_line *chord_line, long time_start)
 {
     time_start -= current.offset;
     time_start -= time_start%10;
-    if (lrc_line->time_start != time_start)
+    if (chord_line->time_start != time_start)
     {
-        lrc_line->time_start = time_start;
-        current.changed_lrc = true;
+        chord_line->time_start = time_start;
+        current.changed_chord = true;
     }
 }
-#define get_word_time_start(x)      get_time_start((struct lrc_line *)(x))
-#define set_word_time_start(x, t)   set_time_start((struct lrc_line *)(x), (t))
+#define get_word_time_start(x)      get_time_start((struct chord_line *)(x))
+#define set_word_time_start(x, t)   set_time_start((struct chord_line *)(x), (t))
 
 static int format_time_tag(char *buf, long t)
 {
@@ -385,7 +384,7 @@ static int format_time_tag(char *buf, long t)
                         t/60000, (t/1000)%60, (t/10)%100);
 }
 /* find start of next line */
-static const char *lrc_skip_space(const char *str)
+static const char *chord_skip_space(const char *str)
 {
     if (prefs.wrap)
     {
@@ -414,12 +413,12 @@ static bool isbrchr(const unsigned char *str, int len)
 }
 
 /* calculate how many lines is needed to display and store it.
- * create cache if there is enough space in lrc_buffer. */
-static struct lrc_brpos *calc_brpos(struct lrc_line *lrc_line, int i)
+ * create cache if there is enough space in chord_buffer. */
+static struct chord_brpos *calc_brpos(struct chord_line *chord_line, int i)
 {
-    struct lrc_brpos *lrc_brpos;
-    struct lrc_word *lrc_word;
-    int nlrcbrpos = 0, max_lrcbrpos;
+    struct chord_brpos *chord_brpos;
+    struct chord_word *chord_word;
+    int n_chord_brpos = 0, max_chord_brpos;
     uifont = rb->screens[0]->getuifont();
     struct font* pf = rb->font_get(uifont);
     ucschar_t ch;
@@ -432,63 +431,63 @@ static struct lrc_brpos *calc_brpos(struct lrc_line *lrc_line, int i)
         sp,
         cr;
 
-    lrc_buffer_used = (lrc_buffer_used+3)&~3; /* 4 bytes aligned */
-    lrc_brpos = (struct lrc_brpos *) &lrc_buffer[lrc_buffer_used];
-    max_lrcbrpos = (lrc_buffer_end-lrc_buffer_used) / sizeof(struct lrc_brpos);
+    chord_buffer_used = (chord_buffer_used+3)&~3; /* 4 bytes aligned */
+    chord_brpos = (struct chord_brpos *) &chord_buffer[chord_buffer_used];
+    max_chord_brpos = (chord_buffer_end-chord_buffer_used) / sizeof(struct chord_brpos);
 
-    if (!lrc_line)
+    if (!chord_line)
     {
-        /* calc info for all lrcs and store them if possible */
-        size_t buffer_used = lrc_buffer_used;
+        /* calc info for all chords and store them if possible */
+        size_t buffer_used = chord_buffer_used;
         bool too_many_lines = false;
         current.too_many_lines = true;
-        for (lrc_line = current.ll_head; lrc_line; lrc_line = lrc_line->next)
+        for (chord_line = current.ll_head; chord_line; chord_line = chord_line->next)
         {
             FOR_NB_SCREENS(i)
             {
-                lrc_brpos = calc_brpos(lrc_line, i);
+                chord_brpos = calc_brpos(chord_line, i);
                 if (!too_many_lines)
                 {
-                    lrc_buffer_used += lrc_line->nline[i]*sizeof(struct lrc_brpos);
-                    if (nlrcbrpos + lrc_line->nline[i] >= max_lrcbrpos)
+                    chord_buffer_used += chord_line->nline[i]*sizeof(struct chord_brpos);
+                    if (n_chord_brpos + chord_line->nline[i] >= max_chord_brpos)
                     {
                         too_many_lines = true;
-                        lrc_buffer_used = buffer_used;
-                        calc_brpos(lrc_line, i);
+                        chord_buffer_used = buffer_used;
+                        calc_brpos(chord_line, i);
                     }
                 }
-                nlrcbrpos += lrc_line->nline[i];
+                n_chord_brpos += chord_line->nline[i];
             }
         }
         current.too_many_lines = too_many_lines;
-        lrc_buffer_used = buffer_used;
-        current.nlrcbrpos = nlrcbrpos;
+        chord_buffer_used = buffer_used;
+        current.n_chord_brpos = n_chord_brpos;
         return NULL;
     }
 
     if (!current.too_many_lines)
     {
         /* use stored infos. */
-        struct lrc_line *temp_lrc = current.ll_head;
-        for (; temp_lrc != lrc_line; temp_lrc = temp_lrc->next)
+        struct chord_line *temp_chord = current.ll_head;
+        for (; temp_chord != chord_line; temp_chord = temp_chord->next)
         {
-            lrc_brpos += temp_lrc->nline[SCREEN_MAIN];
+            chord_brpos += temp_chord->nline[SCREEN_MAIN];
 #ifdef HAVE_REMOTE_LCD
-            lrc_brpos += temp_lrc->nline[SCREEN_REMOTE];
+            chord_brpos += temp_chord->nline[SCREEN_REMOTE];
 #endif
         }
 #if NB_SCREENS >= 2
         while (i)
-            lrc_brpos += lrc_line->nline[--i];
+            chord_brpos += chord_line->nline[--i];
 #endif
-        return lrc_brpos;
+        return chord_brpos;
     }
 
     /* calculate number of lines, line width and char count for each line. */
-    lrc_line->width = 0;
-    cr.nword = lrc_line->nword;
-    lrc_word = lrc_line->words+cr.nword;
-    cr.str = (lrc_word-1)->word;
+    chord_line->width = 0;
+    cr.nword = chord_line->nword;
+    chord_word = chord_line->words+cr.nword;
+    cr.str = (chord_word-1)->word;
     sp.word_count = 0;
     sp.word_width = 0;
     sp.nword = 0;
@@ -501,12 +500,12 @@ static struct lrc_brpos *calc_brpos(struct lrc_line *lrc_line, int i)
 
         while (1)
         {
-            while(cr.nword > 0 && cr.str >= (lrc_word-1)->word)
+            while(cr.nword > 0 && cr.str >= (chord_word-1)->word)
             {
                 cr.nword--;
-                lrc_word--;
-                lrc_word->count = 0;
-                lrc_word->width = 0;
+                chord_word--;
+                chord_word->count = 0;
+                chord_word->width = 0;
             }
             if (*cr.str == 0 || *cr.str == '\n')
                 break;
@@ -521,9 +520,9 @@ static struct lrc_brpos *calc_brpos(struct lrc_line *lrc_line, int i)
             {
                 /* remember position of last space */
                 rb->memcpy(&sp, &cr, sizeof(struct snap));
-                sp.word_count = lrc_word->count;
-                sp.word_width = lrc_word->width;
-                if (!isspace(*cr.str) && cr.width+w <= vp_lyrics[i].width)
+                sp.word_count = chord_word->count;
+                sp.word_width = chord_word->width;
+                if (!isspace(*cr.str) && cr.width+w <= vp_chords[i].width)
                 {
                     sp.count += c;
                     sp.width += w;
@@ -532,46 +531,46 @@ static struct lrc_brpos *calc_brpos(struct lrc_line *lrc_line, int i)
                     sp.str += c;
                 }
             }
-            if (cr.count && cr.width+w > vp_lyrics[i].width)
+            if (cr.count && cr.width+w > vp_chords[i].width)
             {
                 if (sp.str != NULL) /* wrap */
                 {
                     rb->memcpy(&cr, &sp, sizeof(struct snap));
-                    lrc_word = lrc_line->words+cr.nword;
-                    lrc_word->count = sp.word_count;
-                    lrc_word->width = sp.word_width;
+                    chord_word = chord_line->words+cr.nword;
+                    chord_word->count = sp.word_count;
+                    chord_word->width = sp.word_width;
                 }
                 break;
             }
             cr.count += c;
             cr.width += w;
-            lrc_word->count += c;
-            lrc_word->width += w;
+            chord_word->count += c;
+            chord_word->width += w;
             cr.str += c;
         }
-        lrc_line->width += cr.width;
-        lrc_brpos->count = cr.count;
-        lrc_brpos->width = cr.width;
-        nlrcbrpos++;
-        lrc_brpos++;
-        cr.str = lrc_skip_space(cr.str);
-    } while (*cr.str && nlrcbrpos < max_lrcbrpos);
-    lrc_line->nline[i] = nlrcbrpos;
+        chord_line->width += cr.width;
+        chord_brpos->count = cr.count;
+        chord_brpos->width = cr.width;
+        n_chord_brpos++;
+        chord_brpos++;
+        cr.str = chord_skip_space(cr.str);
+    } while (*cr.str && n_chord_brpos < max_chord_brpos);
+    chord_line->nline[i] = n_chord_brpos;
 
     while (cr.nword > 0)
     {
         cr.nword--;
-        lrc_word--;
-        lrc_word->count = 0;
-        lrc_word->width = 0;
+        chord_word--;
+        chord_word->count = 0;
+        chord_word->width = 0;
     }
-    return lrc_brpos-nlrcbrpos;
+    return chord_brpos-n_chord_brpos;
 }
 
-/* sort lyrics by time using stable sort. */
-static void sort_lrcs(void)
+/* sort chords by time using stable sort. */
+static void sort_chords(void)
 {
-    struct lrc_line *p = current.ll_head, **q = NULL, *t;
+    struct chord_line *p = current.ll_head, **q = NULL, *t;
     long time_max = 0;
 
     current.ll_head = NULL;
@@ -579,8 +578,8 @@ static void sort_lrcs(void)
     while (p != NULL)
     {
         t = p->next;
-        /* remove problematic lrc_lines.
-         * it would cause problem in display_lrc_line() if nword is 0. */
+        /* remove problematic chord_lines.
+         * it would cause problem in display_chord_line() if nword is 0. */
         if (p->nword)
         {
             q = p->time_start >= time_max? current.ll_tail: &current.ll_head;
@@ -597,53 +596,53 @@ static void sort_lrcs(void)
         p = t;
     }
     if (!current.too_many_lines)
-        calc_brpos(NULL, 0); /* stored data depends on order of lrcs if exist */
+        calc_brpos(NULL, 0); /* stored data depends on order of chords if exist */
 }
 static void init_time_tag(void)
 {
-    struct lrc_line *lrc_line = current.ll_head;
+    struct chord_line *chord_line = current.ll_head;
     int nline = 0;
-    if (current.type == TXT || current.type == ID3_USLT)
+    if (current.type == ID3_USLT)
     {
         /* set time tag according to length of audio and total line count
-         * for not synched lyrics, so that scroll speed is almost constant. */
-        for (; lrc_line; lrc_line = lrc_line->next)
+         * for not synched chords, so that scroll speed is almost constant. */
+        for (; chord_line; chord_line = chord_line->next)
         {
-            lrc_line->time_start = nline * current.length / current.nlrcbrpos;
-            lrc_line->time_start -= lrc_line->time_start%10;
-            lrc_line->old_time_start = -1;
-            nline += lrc_line->nline[SCREEN_MAIN];
+            chord_line->time_start = nline * current.length / current.n_chord_brpos;
+            chord_line->time_start -= chord_line->time_start%10;
+            chord_line->old_time_start = -1;
+            nline += chord_line->nline[SCREEN_MAIN];
 #ifdef HAVE_REMOTE_LCD
-            nline += lrc_line->nline[SCREEN_REMOTE];
+            nline += chord_line->nline[SCREEN_REMOTE];
 #endif
         }
     }
     else
     {
         /* reset timetags to the value read from file */
-        for (; lrc_line; lrc_line = lrc_line->next)
+        for (; chord_line; chord_line = chord_line->next)
         {
-            lrc_line->time_start = lrc_line->old_time_start;
+            chord_line->time_start = chord_line->old_time_start;
         }
-        sort_lrcs();
+        sort_chords();
     }
-    current.changed_lrc = false;
+    current.changed_chord = false;
 }
 
 /*******************************
- * Serch lrc file.
+ * Search chord file.
  *******************************/
 
-/* search in same or parent directries of playing file.
+/* search in same or parent directories of playing file.
  * assume playing file is /aaa/bbb/ccc/ddd.mp3,
- * this function searchs lrc file following order.
- * /aaa/bbb/ccc/ddd.lrc
- * /aaa/bbb/ddd.lrc
- * /aaa/ddd.lrc
- * /ddd.lrc
+ * this function searchs chord file following order.
+ * /aaa/bbb/ccc/ddd.chord
+ * /aaa/bbb/ddd.chord
+ * /aaa/ddd.chord
+ * /ddd.chord
  */
 
-static bool find_lrc_file_helper(const char *base_dir)
+static bool find_chord_file_helper(const char *base_dir)
 {
     char fname[MAX_PATH];
     char *names[3] = {NULL, NULL, NULL};
@@ -675,35 +674,35 @@ static bool find_lrc_file_helper(const char *base_dir)
         {
             if (n == 0)
             {
-                len = rb->snprintf(current.lrc_file, MAX_PATH, "%s%s/",
+                len = rb->snprintf(current.chord_file, MAX_PATH, "%s%s/",
                                     base_dir, dir);
             }
             else if (n == 1)
             {
-                /* check file in subfolder named prefs.lrc_directory
+                /* check file in subfolder named prefs.chord_directory
                  * in the directory of mp3 file. */
-                if (prefs.lrc_directory[0] == '/')
+                if (prefs.chord_directory[0] == '/')
                 {
-                    len = rb->snprintf(current.lrc_file, MAX_PATH, "%s%s/",
-                                        dir, prefs.lrc_directory);
+                    len = rb->snprintf(current.chord_file, MAX_PATH, "%s%s/",
+                                        dir, prefs.chord_directory);
                 }
                 else
                     continue;
             }
             else
                 break;
-            DEBUGF("check file in %s\n", current.lrc_file);
-            if (!rb->dir_exists(current.lrc_file))
+            DEBUGF("check file in %s\n", current.chord_file);
+            if (!rb->dir_exists(current.chord_file))
                 continue;
             for (current.type = 0; current.type < NUM_TYPES; current.type++)
             {
                 for (i = 0; names[i] != NULL; i++)
                 {
-                    rb->snprintf(&current.lrc_file[len], MAX_PATH-len,
+                    rb->snprintf(&current.chord_file[len], MAX_PATH-len,
                             "%s%s", names[i], extentions[current.type]);
-                    if (rb->file_exists(current.lrc_file))
+                    if (rb->file_exists(current.chord_file))
                     {
-                        DEBUGF("found: `%s'\n", current.lrc_file);
+                        DEBUGF("found: `%s'\n", current.chord_file);
                         return true;
                     }
                 }
@@ -713,22 +712,22 @@ static bool find_lrc_file_helper(const char *base_dir)
     return false;
 }
 
-/* return true if a lrc file is found */
-static bool find_lrc_file(void)
+/* return true if a chord file is found */
+static bool find_chord_file(void)
 {
     reset_current_data();
 
-    DEBUGF("find lrc file for `%s'\n", current.mp3_file);
-    /* find .lrc file */
-    if (find_lrc_file_helper(""))
+    DEBUGF("find chord file for `%s'\n", current.mp3_file);
+    /* find .chord file */
+    if (find_chord_file_helper(""))
         return true;
-    if (prefs.lrc_directory[0] == '/' && rb->dir_exists(prefs.lrc_directory))
+    if (prefs.chord_directory[0] == '/' && rb->dir_exists(prefs.chord_directory))
     {
-        if (find_lrc_file_helper(prefs.lrc_directory))
+        if (find_chord_file_helper(prefs.chord_directory))
             return true;
     }
 
-    current.lrc_file[0] = 0;
+    current.chord_file[0] = 0;
     return false;
 }
 
@@ -759,13 +758,13 @@ static long get_time_value(char *tag, bool read_id_tags, off_t file_offset)
         if (!rb->strncmp(tag, "ti:", 3))
         {
             if (!current.id3->title || rb->strcmp(&tag[3], current.id3->title))
-                current.title = lrcbufadd(&tag[3], false);
+                current.title = chord_buffer_add(&tag[3], false);
             return -1;
         }
         if (!rb->strncmp(tag, "ar:", 3))
         {
             if (!current.id3->artist || rb->strcmp(&tag[3], current.id3->artist))
-                current.artist = lrcbufadd(&tag[3], false);
+                current.artist = chord_buffer_add(&tag[3], false);
             return -1;
         }
         if (!rb->strncmp(tag, "offset:", 7))
@@ -806,12 +805,12 @@ static long get_time_value(char *tag, bool read_id_tags, off_t file_offset)
  * [time tag]...[time tag]line
  * [time tag]<word time tag>word<word time tag>...<word time tag>
  */
-static bool parse_lrc_line(char *line, off_t file_offset)
+static bool parse_chord_line(char *line, off_t file_offset)
 {
-    struct lrc_line *lrc_line = NULL, *first_lrc_line = NULL;
+    struct chord_line *chord_line = NULL, *first_chord_line = NULL;
     long time, time_start;
     char *str, *tagstart, *tagend;
-    struct lrc_word *lrc_word;
+    struct chord_word *chord_word;
     int nword = 0;
 
     /* parse [time tag]...[time tag] type tags */
@@ -822,32 +821,32 @@ static bool parse_lrc_line(char *line, off_t file_offset)
         tagend = rb->strchr(str, ']');
         if (tagend == NULL) break;
         *tagend = 0;
-        time = get_time_value(str+1, !lrc_line, file_offset);
+        time = get_time_value(str+1, !chord_line, file_offset);
         *tagend++ = ']';
         if (time < 0)
             break;
-        lrc_line = alloc_buf(sizeof(struct lrc_line));
-        if (lrc_line == NULL)
+        chord_line = alloc_buf(sizeof(struct chord_line));
+        if (chord_line == NULL)
             return false;
-        if (!first_lrc_line)
-            first_lrc_line = lrc_line;
-        lrc_line->file_offset = file_offset;
-        lrc_line->time_start = (time/10)*10;
-        lrc_line->old_time_start = lrc_line->time_start;
-        add_lrc_line(lrc_line, NULL);
+        if (!first_chord_line)
+            first_chord_line = chord_line;
+        chord_line->file_offset = file_offset;
+        chord_line->time_start = (time/10)*10;
+        chord_line->old_time_start = chord_line->time_start;
+        add_chord_line(chord_line, NULL);
         file_offset += (intptr_t)tagend - (intptr_t)str;
         str = tagend;
     }
-    if (!first_lrc_line)
+    if (!first_chord_line)
         return true; /* no time tag in line */
 
-    lrc_line = first_lrc_line;
-    if (lrcbufadd("", false) == NULL)
+    chord_line = first_chord_line;
+    if (chord_buffer_add("", false) == NULL)
         return false;
 
     /* parse <word time tag>...<word time tag> type tags */
-    /* [time tag]...[time tag]line type tags share lrc_line->words and can't
-     * use lrc_line->words->timestart. use lrc_line->time_start instead. */
+    /* [time tag]...[time tag]line type tags share chord_line->words and can't
+     * use chord_line->words->timestart. use chord_line->time_start instead. */
     time_start = -1;
     tagstart = str;
     while (*tagstart)
@@ -869,7 +868,7 @@ static bool parse_lrc_line(char *line, off_t file_offset)
         /* found word time tag. */
         if (*str || time_start != -1)
         {
-            if ((lrc_word = new_lrc_word(time_start, str, true)) == NULL)
+            if ((chord_word = new_chord_word(time_start, str, true)) == NULL)
                 return false;
             nword++;
         }
@@ -877,37 +876,22 @@ static bool parse_lrc_line(char *line, off_t file_offset)
         tagstart = str = tagend;
         time_start = time;
     }
-    if ((lrc_word = new_lrc_word(time_start, str, true)) == NULL)
+    if ((chord_word = new_chord_word(time_start, str, true)) == NULL)
         return false;
     nword++;
 
-    /* duplicate lrc_lines */
-    while (lrc_line)
+    /* duplicate chord_lines */
+    while (chord_line)
     {
-        lrc_line->nword = nword;
-        lrc_line->words = lrc_word;
-        lrc_line = lrc_line->next;
+        chord_line->nword = nword;
+        chord_line->words = chord_word;
+        chord_line = chord_line->next;
     }
 
     return true;
 }
 
-/* depreciated, will be removed */
-static bool parse_txt_line(char *line, off_t file_offset)
-{
-    /* initialize */
-    struct lrc_line *lrc_line = alloc_buf(sizeof(struct lrc_line));
-    if (lrc_line == NULL)
-        return false;
-    lrc_line->file_offset = file_offset;
-    lrc_line->time_start = 0;
-    lrc_line->old_time_start = -1;
-    if (!add_lrc_line(lrc_line, line))
-        return false;
-    return true;
-}
-
-static void load_lrc_file(void)
+static void load_chord_file(void)
 {
     char utf8line[MAX_LINE_LEN*3];
     int fd;
@@ -918,13 +902,13 @@ static void load_lrc_file(void)
     switch(current.type)
     {
         case CHORD:
-            line_parser = parse_lrc_line;
+            line_parser = parse_chord_line;
             break;
         default:
             return;
     }
 
-    fd = rb->open(current.lrc_file, O_RDONLY);
+    fd = rb->open(current.chord_file, O_RDONLY);
     if (fd < 0) return;
 
     {
@@ -958,7 +942,7 @@ static void load_lrc_file(void)
             char temp_file[MAX_PATH];
             int fe;
             rb->lseek(fd, 2, SEEK_SET);
-            rb->snprintf(temp_file, MAX_PATH, "%s~", current.lrc_file);
+            rb->snprintf(temp_file, MAX_PATH, "%s~", current.chord_file);
             fe = rb->creat(temp_file, 0666);
             if (fe < 0)
             {
@@ -973,9 +957,9 @@ static void load_lrc_file(void)
             }
             rb->close(fe);
             rb->close(fd);
-            rb->remove(current.lrc_file);
-            rb->rename(temp_file, current.lrc_file);
-            fd = rb->open(current.lrc_file, O_RDONLY);
+            rb->remove(current.chord_file);
+            rb->rename(temp_file, current.chord_file);
+            fd = rb->open(current.chord_file, O_RDONLY);
             if (fd < 0) return;
             rb->lseek(fd, BOM_SIZE, SEEK_SET); /* skip bom */
             encoding = UTF_8;
@@ -993,16 +977,16 @@ static void load_lrc_file(void)
     }
     rb->close(fd);
 
-    current.loaded_lrc = true;
+    current.loaded_chord = true;
     calc_brpos(NULL, 0);
     init_time_tag();
 
     return;
 }
 
-#ifdef LRC_SUPPORT_ID3
+#ifdef CHORD_SUPPORT_ID3
 /*******************************
- * read lyrics from id3
+ * read chords from id3
  *******************************/
 static unsigned long unsync(unsigned long b0, unsigned long b1,
                             unsigned long b2, unsigned long b3)
@@ -1270,7 +1254,7 @@ static void parse_id3v2(int fd)
         {
             /* not a supported tag*/
             if(global_unsynch && version <= ID3_VER_2_3) {
-                size -= read_unsynched(fd, lrc_buffer, framelen, &global_ff_found);
+                size -= read_unsynched(fd, chord_buffer, framelen, &global_ff_found);
             } else {
                 size -= framelen;
                 if( rb->lseek(fd, framelen, SEEK_CUR) == -1 )
@@ -1285,10 +1269,10 @@ static void parse_id3v2(int fd)
     char *tag, *p, utf8line[MAX_LINE_LEN*3];
     unsigned char* (*utf_decode)(const unsigned char *,
                                  unsigned char *, int) = NULL;
-    /* use middle of lrc_buffer to store tag data. */
-    if(framelen >= LRC_BUFFER_SIZE/3)
-        framelen = LRC_BUFFER_SIZE/3-1;
-    tag = lrc_buffer+LRC_BUFFER_SIZE*2/3-framelen-1;
+    /* use middle of chord_buffer to store tag data. */
+    if(framelen >= CHORD_BUFFER_SIZE/3)
+        framelen = CHORD_BUFFER_SIZE/3-1;
+    tag = chord_buffer+CHORD_BUFFER_SIZE*2/3-framelen-1;
     if(global_unsynch && version <= ID3_VER_2_3)
         bytesread = read_unsynched(fd, tag, framelen, &global_ff_found);
     else
@@ -1366,14 +1350,14 @@ static void parse_id3v2(int fd)
     tag = p;
 
     while ( bytesread > 0
-        && lrc_buffer_used+bytesread < LRC_BUFFER_SIZE*2/3
-        && LRC_BUFFER_SIZE*2/3 < lrc_buffer_end)
+        && chord_buffer_used+bytesread < CHORD_BUFFER_SIZE*2/3
+        && CHORD_BUFFER_SIZE*2/3 < chord_buffer_end)
     {
         bool is_crlf = false;
-        struct lrc_line *lrc_line = alloc_buf(sizeof(struct lrc_line));
-        if(!lrc_line)
+        struct chord_line *chord_line = alloc_buf(sizeof(struct chord_line));
+        if(!chord_line)
             break;
-        lrc_line->file_offset = -1;
+        chord_line->file_offset = -1;
         if(type == USLT)
         {
             /* replace 0x0a and 0x0d with 0x00 */
@@ -1409,27 +1393,27 @@ static void parse_id3v2(int fd)
         }
 
         if(type == SYLT) { /* timestamp */
-            lrc_line->time_start = bytes2int(p[0], p[1], p[2], p[3]);
-            lrc_line->old_time_start = lrc_line->time_start;
+            chord_line->time_start = bytes2int(p[0], p[1], p[2], p[3]);
+            chord_line->old_time_start = chord_line->time_start;
             p += 4;
             utf_decode(p, tmp, 1);
             if(tmp[0] == 0x0a)
                 p += chsiz;
         } else { /* USLT */
-            lrc_line->time_start = 0;
-            lrc_line->old_time_start = -1;
+            chord_line->time_start = 0;
+            chord_line->old_time_start = -1;
             if(is_crlf) p += chsiz;
         }
         bytesread -= (intptr_t)p - (intptr_t)tag;
         tag = p;
-        if(!add_lrc_line(lrc_line, utf8line))
+        if(!add_chord_line(chord_line, utf8line))
             break;
     }
 
     current.type = ID3_SYLT-SYLT+type;
-    rb->strcpy(current.lrc_file, current.mp3_file);
+    rb->strcpy(current.chord_file, current.mp3_file);
 
-    current.loaded_lrc = true;
+    current.loaded_chord = true;
     calc_brpos(NULL, 0);
     init_time_tag();
 
@@ -1447,12 +1431,12 @@ static bool read_id3(void)
 
     fd = rb->open(current.mp3_file, O_RDONLY);
     if(fd < 0) return false;
-    current.loaded_lrc = false;
+    current.loaded_chord = false;
     parse_id3v2(fd);
     rb->close(fd);
-    return current.loaded_lrc;
+    return current.loaded_chord;
 }
-#endif /* LRC_SUPPORT_ID3 */
+#endif /* CHORD_SUPPORT_ID3 */
 
 /*******************************
  * Display information
@@ -1463,12 +1447,12 @@ static void display_state(void)
 
     if (AUDIO_STOP)
         str = "Audio Stopped";
-    else if (current.found_lrc)
+    else if (current.found_chord)
     {
-        if (!current.loaded_lrc)
-            str = "Loading lrc";
+        if (!current.loaded_chord)
+            str = "Loading chords";
         else if (!current.ll_head)
-            str = "No lyrics";
+            str = "No chords";
     }
 
     const char *info = NULL;
@@ -1502,15 +1486,15 @@ static void display_state(void)
             display->puts_scroll(0, 0, info);
         if (str)
         {
-            display->set_viewport(&vp_lyrics[i]);
+            display->set_viewport(&vp_chords[i]);
             display->clear_viewport();
             display->getstringsize(str, &w, &h);
-            if (vp_lyrics[i].width - w < 0)
-                display->puts_scroll(0, vp_lyrics[i].height/font_ui_height/2,
+            if (vp_chords[i].width - w < 0)
+                display->puts_scroll(0, vp_chords[i].height/font_ui_height/2,
                                      str);
             else
-                display->putsxy((vp_lyrics[i].width - w)*prefs.align/2,
-                                (vp_lyrics[i].height-font_ui_height)/2, str);
+                display->putsxy((vp_chords[i].width - w)*prefs.align/2,
+                                (vp_chords[i].height-font_ui_height)/2, str);
             display->set_viewport(&vp_info[i]);
         }
         display->update_viewport();
@@ -1540,7 +1524,7 @@ static void display_time(void)
 }
 
 /*******************************
- * Display lyrics
+ * Display chords
  *******************************/
 static inline void set_to_default(struct screen *display)
 {
@@ -1579,11 +1563,11 @@ static inline void set_to_inactive(struct screen *display)
     display->set_drawmode(DRMODE_SOLID);
 }
 
-static int display_lrc_line(struct lrc_line *lrc_line, int ypos, int i)
+static int display_chord_line(struct chord_line *chord_line, int ypos, int i)
 {
     struct screen *display = rb->screens[i];
-    struct lrc_word *lrc_word;
-    struct lrc_brpos *lrc_brpos;
+    struct chord_word *chord_word;
+    struct chord_brpos *chord_brpos;
     long time_start, time_end, time_elapsed, elapsed;
     int count, width, nword;
     int xpos;
@@ -1594,25 +1578,25 @@ static int display_lrc_line(struct lrc_line *lrc_line, int ypos, int i)
         time_elapsed = current.scroll;
     else
         time_elapsed = current.elapsed;
-    time_start = get_time_start(lrc_line);
-    time_end = get_time_start(lrc_line->next);
+    time_start = get_time_start(chord_line);
+    time_end = get_time_start(chord_line->next);
     active_line = (time_start <= time_elapsed
                     && time_end > time_elapsed);
 
-    if (!lrc_line->width)
+    if (!chord_line->width)
     {
         /* empty line. draw bar during interval. */
         long rin = time_elapsed - time_start;
         long len = time_end - time_start;
         if (current.wipe && active_line && len >= 3500)
         {
-            elapsed = rin * vp_lyrics[i].width / len;
+            elapsed = rin * vp_chords[i].width / len;
             set_to_inactive(display);
             display->fillrect(elapsed, ypos+font_ui_height/4+1,
-                 vp_lyrics[i].width-elapsed-1, font_ui_height/2-2);
+                 vp_chords[i].width-elapsed-1, font_ui_height/2-2);
             set_to_active(display);
             display->drawrect(0, ypos+font_ui_height/4,
-                              vp_lyrics[i].width, font_ui_height/2);
+                              vp_chords[i].width, font_ui_height/2);
             display->fillrect(1, ypos+font_ui_height/4+1,
                               elapsed-1, font_ui_height/2-2);
             set_to_default(display);
@@ -1620,27 +1604,27 @@ static int display_lrc_line(struct lrc_line *lrc_line, int ypos, int i)
         return ypos + font_ui_height;
     }
 
-    lrc_brpos = calc_brpos(lrc_line, i);
+    chord_brpos = calc_brpos(chord_line, i);
     /* initialize line */
-    xpos = (vp_lyrics[i].width - lrc_brpos->width)*prefs.align/2;
+    xpos = (vp_chords[i].width - chord_brpos->width)*prefs.align/2;
     count = 0;
     width = 0;
 
     active_line = active_line || !prefs.active_one_line;
-    nword = lrc_line->nword-1;
-    lrc_word = lrc_line->words + nword;
-    str = lrc_word->word;
+    nword = chord_line->nword-1;
+    chord_word = chord_line->words + nword;
+    str = chord_word->word;
     /* only time_start of first word could be -1 */
-    if (lrc_word->time_start != -1)
-        time_end = get_word_time_start(lrc_word);
+    if (chord_word->time_start != -1)
+        time_end = get_word_time_start(chord_word);
     else
         time_end = time_start;
     do {
         time_start = time_end;
         if (nword > 0)
-            time_end = get_word_time_start(lrc_word-1);
+            time_end = get_word_time_start(chord_word-1);
         else
-            time_end = get_time_start(lrc_line->next);
+            time_end = get_time_start(chord_line->next);
 
         if (time_start > time_elapsed || !active_line)
         {
@@ -1650,23 +1634,23 @@ static int display_lrc_line(struct lrc_line *lrc_line, int ypos, int i)
         else if (!current.wipe || time_end <= time_elapsed)
         {
             /* active whole word */
-            elapsed = lrc_word->width;
+            elapsed = chord_word->width;
         }
         else
         {
             /* wipe word */
             long rin = time_elapsed - time_start;
             long len = time_end - time_start;
-            elapsed = rin * lrc_word->width / len;
+            elapsed = rin * chord_word->width / len;
         }
 
-        int word_count = lrc_word->count;
-        int word_width = lrc_word->width;
+        int word_count = chord_word->count;
+        int word_width = chord_word->width;
         set_to_active(display);
         while (word_count > 0 && word_width > 0)
         {
-            int c = lrc_brpos->count - count;
-            int w = lrc_brpos->width - width;
+            int c = chord_brpos->count - count;
+            int w = chord_brpos->width - width;
             if (c > word_count || w > word_width)
             {
                 c = word_count;
@@ -1706,47 +1690,47 @@ static int display_lrc_line(struct lrc_line *lrc_line, int ypos, int i)
             word_count -= c;
             word_width -= w;
             elapsed -= w;
-            if (count >= lrc_brpos->count || width >= lrc_brpos->width)
+            if (count >= chord_brpos->count || width >= chord_brpos->width)
             {
                 /* prepare for next line */
-                lrc_brpos++;
-                str = lrc_skip_space(str);
-                xpos = (vp_lyrics[i].width - lrc_brpos->width)*prefs.align/2;
+                chord_brpos++;
+                str = chord_skip_space(str);
+                xpos = (vp_chords[i].width - chord_brpos->width)*prefs.align/2;
                 ypos += font_ui_height;
                 count = 0;
                 width = 0;
             }
         }
-        lrc_word--;
+        chord_word--;
     } while (nword--);
     set_to_default(display);
     return ypos;
 }
 
-static void display_lrcs(void)
+static void display_chords(void)
 {
     long time_start, time_end, time_elapsed, rin, len;
     int nline[NB_SCREENS] = {0};
-    struct lrc_line *lrc_center = current.ll_head;
+    struct chord_line *chord_center = current.ll_head;
 
-    if (!lrc_center) return;
+    if (!chord_center) return;
 
     if (!prefs.autoscroll)
         time_elapsed = current.scroll;
     else
         time_elapsed = current.elapsed;
 
-    while (get_time_start(lrc_center->next) <= time_elapsed)
+    while (get_time_start(chord_center->next) <= time_elapsed)
     {
-        nline[SCREEN_MAIN] += lrc_center->nline[SCREEN_MAIN];
+        nline[SCREEN_MAIN] += chord_center->nline[SCREEN_MAIN];
 #ifdef HAVE_REMOTE_LCD
-        nline[SCREEN_REMOTE] += lrc_center->nline[SCREEN_REMOTE];
+        nline[SCREEN_REMOTE] += chord_center->nline[SCREEN_REMOTE];
 #endif
-        lrc_center = lrc_center->next;
+        chord_center = chord_center->next;
     }
 
-    time_start = get_time_start(lrc_center);
-    time_end = get_time_start(lrc_center->next);
+    time_start = get_time_start(chord_center);
+    time_end = get_time_start(chord_center->next);
     rin = time_elapsed - time_start;
     len = time_end - time_start;
 
@@ -1755,15 +1739,15 @@ static void display_lrcs(void)
     {
         display = rb->screens[i];
         /* display current line at the center of the viewport */
-        display->set_viewport(&vp_lyrics[i]);
+        display->set_viewport(&vp_chords[i]);
         display->clear_viewport();
 
-        struct lrc_line *lrc_line;
-        int y, ypos = 0, nblines = vp_lyrics[i].height/font_ui_height;
+        struct chord_line *chord_line;
+        int y, ypos = 0, nblines = vp_chords[i].height/font_ui_height;
         y = (nblines-1)/2;
         if (rin < 0)
         {
-            /* time_elapsed < time of first lrc */
+            /* time_elapsed < time of first chord */
             if (!current.wipe)
                 ypos = (time_start - time_elapsed)
                             * font_ui_height / time_start;
@@ -1773,36 +1757,36 @@ static void display_lrcs(void)
         else if (len > 0)
         {
             if (!current.wipe)
-                ypos = - rin * lrc_center->nline[i] * font_ui_height / len;
+                ypos = - rin * chord_center->nline[i] * font_ui_height / len;
             else
             {
-                long elapsed = rin * lrc_center->width / len;
-                struct lrc_brpos *lrc_brpos = calc_brpos(lrc_center, i);
-                while (elapsed > lrc_brpos->width)
+                long elapsed = rin * chord_center->width / len;
+                struct chord_brpos *chord_brpos = calc_brpos(chord_center, i);
+                while (elapsed > chord_brpos->width)
                 {
-                    elapsed -= lrc_brpos->width;
+                    elapsed -= chord_brpos->width;
                     y--;
-                    lrc_brpos++;
+                    chord_brpos++;
                 }
             }
         }
 
         /* find first line to display */
         y -= nline[i];
-        lrc_line = current.ll_head;
-        while (y < -lrc_line->nline[i])
+        chord_line = current.ll_head;
+        while (y < -chord_line->nline[i])
         {
-            y += lrc_line->nline[i];
-            lrc_line = lrc_line->next;
+            y += chord_line->nline[i];
+            chord_line = chord_line->next;
         }
 
         ypos += y*font_ui_height;
-        while (lrc_line && ypos < vp_lyrics[i].height)
+        while (chord_line && ypos < vp_chords[i].height)
         {
-            ypos = display_lrc_line(lrc_line, ypos, i);
-            lrc_line = lrc_line->next;
+            ypos = display_chord_line(chord_line, ypos, i);
+            chord_line = chord_line->next;
         }
-        if (!lrc_line && ypos < vp_lyrics[i].height && prefs.autoscroll)
+        if (!chord_line && ypos < vp_chords[i].height && prefs.autoscroll)
             display->putsxy(0, ypos, "[end]");
 
         display->update_viewport();
@@ -1811,33 +1795,33 @@ static void display_lrcs(void)
 }
 
 /*******************************
- * Browse lyrics and edit time.
+ * Browse chords and edit time.
  *******************************/
-/* point playing line in lyrics */
+/* point playing line in chords */
 static enum themable_icons get_icon(int selected, void * data)
 {
     (void) data;
-    struct lrc_line *lrc_line = get_lrc_line(selected);
-    if (lrc_line)
+    struct chord_line *chord_line = get_chord_line(selected);
+    if (chord_line)
     {
-        long time_start = get_time_start(lrc_line);
-        long time_end = get_time_start(lrc_line->next);
+        long time_start = get_time_start(chord_line);
+        long time_end = get_time_start(chord_line->next);
         long elapsed = current.id3->elapsed;
         if (time_start <= elapsed && time_end > elapsed)
             return Icon_Moving;
     }
     return Icon_NOICON;
 }
-static const char *get_lrc_timeline(int selected, void *data,
+static const char *get_chord_timeline(int selected, void *data,
                                     char *buffer, size_t buffer_len)
 {
     (void) data;
-    struct lrc_line *lrc_line = get_lrc_line(selected);
-    if (lrc_line)
+    struct chord_line *chord_line = get_chord_line(selected);
+    if (chord_line)
     {
-        format_time_tag(temp_buf, get_time_start(lrc_line));
+        format_time_tag(temp_buf, get_time_start(chord_line));
         rb->snprintf(buffer, buffer_len, "[%s]%s",
-                     temp_buf, get_lrc_str(lrc_line));
+                     temp_buf, get_chord_str(chord_line));
         return buffer;
     }
     return NULL;
@@ -1848,34 +1832,34 @@ static void save_changes(void)
     char new_file[MAX_PATH], *p;
     bool success = false;
     int fd, fe;
-    if (!current.changed_lrc)
+    if (!current.changed_chord)
         return;
     rb->splash(HZ/2, "Saving changes...");
-    if (current.type == TXT || current.type > NUM_TYPES)
+    if (current.type > NUM_TYPES)
     {
-        /* save changes to new .lrc file */
-        rb->strcpy(new_file, current.lrc_file);
+        /* save changes to new .chord file */
+        rb->strcpy(new_file, current.chord_file);
         p = rb->strrchr(new_file, '.');
         rb->strcpy(p, extentions[CHORD]);
     }
     else
     {
         /* file already exists. use temp file. */
-        rb->snprintf(new_file, MAX_PATH, "%s~", current.lrc_file);
+        rb->snprintf(new_file, MAX_PATH, "%s~", current.chord_file);
     }
     fd = rb->creat(new_file, 0666);
-    fe = rb->open(current.lrc_file, O_RDONLY);
+    fe = rb->open(current.chord_file, O_RDONLY);
     if (fd >= 0 && fe >= 0)
     {
-        struct lrc_line *lrc_line, *temp_lrc;
+        struct chord_line *chord_line, *temp_chord;
         off_t curr = 0, next = 0, size = 0, offset = 0;
-        for (lrc_line = current.ll_head; lrc_line;
-            lrc_line = lrc_line->next)
+        for (chord_line = current.ll_head; chord_line;
+            chord_line = chord_line->next)
         {
             /* apply offset and set old_time_start -1 to indicate
                that time tag is not saved yet. */
-            lrc_line->time_start = get_time_start(lrc_line);
-            lrc_line->old_time_start = -1;
+            chord_line->time_start = get_time_start(chord_line);
+            chord_line->old_time_start = -1;
         }
         current.offset = 0;
         if (current.type > NUM_TYPES)
@@ -1888,14 +1872,14 @@ static void save_changes(void)
         while (curr < size)
         {
             /* find offset of next tag */
-            lrc_line = NULL;
-            for (temp_lrc = current.ll_head, next = size;
-                temp_lrc; temp_lrc = temp_lrc->next)
+            chord_line = NULL;
+            for (temp_chord = current.ll_head, next = size;
+                temp_chord; temp_chord = temp_chord->next)
             {
-                offset = temp_lrc->file_offset;
-                if (offset < next && temp_lrc->old_time_start == -1)
+                offset = temp_chord->file_offset;
+                if (offset < next && temp_chord->old_time_start == -1)
                 {
-                    lrc_line = temp_lrc;
+                    chord_line = temp_chord;
                     next = offset;
                     if (offset <= curr) break;
                 }
@@ -1903,7 +1887,7 @@ static void save_changes(void)
             offset = current.offset_file_offset;
             if (offset >= 0 && offset < next)
             {
-                lrc_line = NULL;
+                chord_line = NULL;
                 next = offset;
                 current.offset_file_offset = -1;
             }
@@ -1924,11 +1908,11 @@ static void save_changes(void)
                 if (curr < next || curr >= size) break;
             }
             /* write tag to new file and skip tag in backup */
-            if (lrc_line != NULL)
+            if (chord_line != NULL)
             {
-                lrc_line->file_offset = rb->lseek(fd, 0, SEEK_CUR);
-                lrc_line->old_time_start = lrc_line->time_start;
-                long t = lrc_line->time_start;
+                chord_line->file_offset = rb->lseek(fd, 0, SEEK_CUR);
+                chord_line->old_time_start = chord_line->time_start;
+                long t = chord_line->time_start;
                 if (current.type == CHORD)
                 {
                     format_time_tag(temp_buf, t);
@@ -1936,7 +1920,7 @@ static void save_changes(void)
                 }
                 if (next == -1)
                 {
-                    rb->fdprintf(fd, "%s\n", get_lrc_str(lrc_line));
+                    rb->fdprintf(fd, "%s\n", get_chord_str(chord_line));
                 }
             }
             if (current.type == CHORD)
@@ -1953,15 +1937,15 @@ static void save_changes(void)
 
     if (success)
     {
-        if (current.type == TXT || current.type > NUM_TYPES)
+        if (current.type > NUM_TYPES)
         {
             current.type = CHORD;
-            rb->strcpy(current.lrc_file, new_file);
+            rb->strcpy(current.chord_file, new_file);
         }
         else
         {
-            rb->remove(current.lrc_file);
-            rb->rename(new_file, current.lrc_file);
+            rb->remove(current.chord_file);
+            rb->rename(new_file, current.chord_file);
         }
     }
     else
@@ -1970,35 +1954,35 @@ static void save_changes(void)
         rb->splash(HZ, "Could not save changes.");
     }
     rb->reload_directory();
-    current.changed_lrc = false;
+    current.changed_chord = false;
 }
 static int timetag_editor(void)
 {
     struct gui_synclist gui_editor;
-    struct lrc_line *lrc_line;
+    struct chord_line *chord_line;
     bool exit = false;
     int button, idx, selected = 0;
 
     if (current.id3 == NULL || !current.ll_head)
     {
-        rb->splash(HZ, "No lyrics");
-        return LRC_GOTO_MAIN;
+        rb->splash(HZ, "No chords");
+        return CHORD_GOTO_MAIN;
     }
 
-    get_lrc_line(-1); /* initialize static variables */
+    get_chord_line(-1); /* initialize static variables */
 
-    for (lrc_line = current.ll_head, idx = 0;
-        lrc_line; lrc_line = lrc_line->next, idx++)
+    for (chord_line = current.ll_head, idx = 0;
+        chord_line; chord_line = chord_line->next, idx++)
     {
-        long time_start = get_time_start(lrc_line);
-        long time_end = get_time_start(lrc_line->next);
+        long time_start = get_time_start(chord_line);
+        long time_end = get_time_start(chord_line->next);
         long elapsed = current.id3->elapsed;
         if (time_start <= elapsed && time_end > elapsed)
             selected = idx;
     }
 
-    rb->gui_synclist_init(&gui_editor, &get_lrc_timeline, NULL, false, 1, NULL);
-    rb->gui_synclist_set_nb_items(&gui_editor, current.nlrcline);
+    rb->gui_synclist_init(&gui_editor, &get_chord_timeline, NULL, false, 1, NULL);
+    rb->gui_synclist_set_nb_items(&gui_editor, current.n_chord_line);
     rb->gui_synclist_set_icon_callback(&gui_editor, get_icon);
     rb->gui_synclist_set_title(&gui_editor, "Timetag Editor",
                                Icon_Menu_functioncall);
@@ -2015,24 +1999,24 @@ static int timetag_editor(void)
         {
             case ACTION_STD_OK:
                 idx = rb->gui_synclist_get_sel_pos(&gui_editor);
-                lrc_line = get_lrc_line(idx);
-                if (lrc_line)
+                chord_line = get_chord_line(idx);
+                if (chord_line)
                 {
-                    set_time_start(lrc_line, current.id3->elapsed-500);
+                    set_time_start(chord_line, current.id3->elapsed-500);
                     rb->gui_synclist_draw(&gui_editor);
                 }
                 break;
             case ACTION_STD_CONTEXT:
                 idx = rb->gui_synclist_get_sel_pos(&gui_editor);
-                lrc_line = get_lrc_line(idx);
-                if (lrc_line)
+                chord_line = get_chord_line(idx);
+                if (chord_line)
                 {
-                    long temp_time = get_time_start(lrc_line);
-                    if (lrc_set_time(get_lrc_str(lrc_line), NULL,
+                    long temp_time = get_time_start(chord_line);
+                    if (chord_set_time(get_chord_str(chord_line), NULL,
                                      &temp_time, 10, 0, current.length,
                                      LST_SET_MSEC|LST_SET_SEC|LST_SET_MIN) == 1)
                         return PLUGIN_USB_CONNECTED;
-                    set_time_start(lrc_line, temp_time);
+                    set_time_start(chord_line, temp_time);
                     rb->gui_synclist_draw(&gui_editor);
                 }
                 break;
@@ -2050,7 +2034,7 @@ static int timetag_editor(void)
     FOR_NB_SCREENS(idx)
         rb->screens[idx]->scroll_stop();
 
-    if (current.changed_lrc)
+    if (current.changed_chord)
     {
         MENUITEM_STRINGLIST(save_menu, "Save Changes?", NULL,
                             "Yes", "No (save later)", "Discard All Changes")
@@ -2061,12 +2045,12 @@ static int timetag_editor(void)
             switch (rb->do_menu(&save_menu, &button, NULL, false))
             {
                 case 0:
-                    sort_lrcs();
+                    sort_chords();
                     save_changes();
                     exit = true;
                     break;
                 case 1:
-                    sort_lrcs();
+                    sort_chords();
                     exit = true;
                     break;
                 case 2:
@@ -2078,7 +2062,7 @@ static int timetag_editor(void)
             }
         }
     }
-    return LRC_GOTO_MAIN;
+    return CHORD_GOTO_MAIN;
 }
 
 /*******************************
@@ -2086,7 +2070,7 @@ static int timetag_editor(void)
  *******************************/
 static void load_or_save_settings(bool save)
 {
-    static const char config_file[] = "lrcplayer.cfg";
+    static const char config_file[] = "chordplayer.cfg";
     static struct configdata config[] = {
 #ifdef HAVE_LCD_COLOR
         { TYPE_INT, 0, 0xffffff, { .int_p = &prefs.inactive_color },
@@ -2107,11 +2091,11 @@ static void load_or_save_settings(bool save)
         { TYPE_BOOL, 0, 1, { .bool_p = &prefs.backlight_on },
             "backlight on", NULL },
 
-        { TYPE_STRING, 0, sizeof(prefs.lrc_directory),
-            { .string = prefs.lrc_directory }, "lrc directory", NULL },
+        { TYPE_STRING, 0, sizeof(prefs.chord_directory),
+            { .string = prefs.chord_directory }, "chord directory", NULL },
         { TYPE_INT,  -1, NUM_CODEPAGES-1, { .int_p = &prefs.encoding },
             "encoding", NULL },
-#ifdef LRC_SUPPORT_ID3
+#ifdef CHORD_SUPPORT_ID3
         { TYPE_BOOL, 0, 1, { .bool_p = &prefs.read_id3 }, "read id3", NULL },
 #endif
     };
@@ -2132,10 +2116,10 @@ static void load_or_save_settings(bool save)
         prefs.display_title = true;
         prefs.display_time = true;
         prefs.backlight_on = false;
-#ifdef LRC_SUPPORT_ID3
+#ifdef CHORD_SUPPORT_ID3
         prefs.read_id3 = true;
 #endif
-        rb->strcpy(prefs.lrc_directory, "/Lyrics");
+        rb->strcpy(prefs.chord_directory, "/Chords");
         prefs.encoding = -1; /* default codepage */
 
         configfile_load(config_file, config, ARRAYLEN(config), 0);
@@ -2148,16 +2132,16 @@ static void load_or_save_settings(bool save)
     rb->memcpy(&old_prefs, &prefs, sizeof(prefs));
 }
 
-static bool lrc_theme_menu(void)
+static bool chord_theme_menu(void)
 {
     enum {
-        LRC_MENU_STATUSBAR,
-        LRC_MENU_DISP_TITLE,
-        LRC_MENU_DISP_TIME,
+        CHORD_MENU_STATUSBAR,
+        CHORD_MENU_DISP_TITLE,
+        CHORD_MENU_DISP_TIME,
 #ifdef HAVE_LCD_COLOR
-        LRC_MENU_INACTIVE_COLOR,
+        CHORD_MENU_INACTIVE_COLOR,
 #endif
-        LRC_MENU_BACKLIGHT,
+        CHORD_MENU_BACKLIGHT,
     };
 
     int selected = 0;
@@ -2175,22 +2159,22 @@ static bool lrc_theme_menu(void)
     {
         switch (rb->do_menu(&menu, &selected, NULL, false))
         {
-            case LRC_MENU_STATUSBAR:
+            case CHORD_MENU_STATUSBAR:
                 usb = rb->set_bool("Show Statusbar", &prefs.statusbar_on);
                 break;
-            case LRC_MENU_DISP_TITLE:
+            case CHORD_MENU_DISP_TITLE:
                 usb = rb->set_bool("Display Title", &prefs.display_title);
                 break;
-            case LRC_MENU_DISP_TIME:
+            case CHORD_MENU_DISP_TIME:
                 usb = rb->set_bool("Display Time", &prefs.display_time);
                 break;
 #ifdef HAVE_LCD_COLOR
-            case LRC_MENU_INACTIVE_COLOR:
+            case CHORD_MENU_INACTIVE_COLOR:
                 usb = rb->set_color(NULL, "Inactive Colour",
                                     &prefs.inactive_color, -1);
                 break;
 #endif
-            case LRC_MENU_BACKLIGHT:
+            case CHORD_MENU_BACKLIGHT:
                 usb = rb->set_bool("Backlight Always On", &prefs.backlight_on);
                 break;
             case MENU_ATTACHED_USB:
@@ -2205,14 +2189,14 @@ static bool lrc_theme_menu(void)
     return usb;
 }
 
-static bool lrc_display_menu(void)
+static bool chord_display_menu(void)
 {
     enum {
-        LRC_MENU_WRAP,
-        LRC_MENU_WIPE,
-        LRC_MENU_ALIGN,
-        LRC_MENU_LINE_MODE,
-        LRC_MENU_SCROLL_MODE,
+        CHORD_MENU_WRAP,
+        CHORD_MENU_WIPE,
+        CHORD_MENU_ALIGN,
+        CHORD_MENU_LINE_MODE,
+        CHORD_MENU_SCROLL_MODE,
     };
 
     int selected = 0;
@@ -2231,21 +2215,21 @@ static bool lrc_display_menu(void)
     {
         switch (rb->do_menu(&menu, &selected, NULL, false))
         {
-            case LRC_MENU_WRAP:
+            case CHORD_MENU_WRAP:
                 usb = rb->set_bool("Wrap", &prefs.wrap);
                 break;
-            case LRC_MENU_WIPE:
+            case CHORD_MENU_WIPE:
                 usb = rb->set_bool("Wipe", &prefs.wipe);
                 break;
-            case LRC_MENU_ALIGN:
+            case CHORD_MENU_ALIGN:
                 usb = rb->set_option("Alignment", &prefs.align, RB_INT,
                                      align_names, 3, NULL);
                 break;
-            case LRC_MENU_LINE_MODE:
+            case CHORD_MENU_LINE_MODE:
                 usb = rb->set_bool("Activate Only Current Line",
                                         &prefs.active_one_line);
                 break;
-            case LRC_MENU_SCROLL_MODE:
+            case CHORD_MENU_SCROLL_MODE:
                 usb = rb->set_bool("Automatic Scrolling", &prefs.autoscroll);
                 break;
             case MENU_ATTACHED_USB:
@@ -2260,14 +2244,14 @@ static bool lrc_display_menu(void)
     return usb;
 }
 
-static bool lrc_lyrics_menu(void)
+static bool chord_lyrics_menu(void)
 {
     enum {
-        LRC_MENU_ENCODING,
-#ifdef LRC_SUPPORT_ID3
-        LRC_MENU_READ_ID3,
+        _MENU_ENCODING,
+#ifdef CHORD_SUPPORT_ID3
+        CHORD_MENU_READ_ID3,
 #endif
-        LRC_MENU_LRC_DIR,
+        CHORD_MENU_CHORD_DIR,
     };
 
     int selected = 0;
@@ -2276,12 +2260,12 @@ static bool lrc_lyrics_menu(void)
     struct opt_items cp_names[NUM_CODEPAGES+1];
     int old_val;
 
-    MENUITEM_STRINGLIST(menu, "Lyrics Settings", NULL,
+    MENUITEM_STRINGLIST(menu, "Chords Settings", NULL,
                         "Encoding",
-#ifdef LRC_SUPPORT_ID3
+#ifdef CHORD_SUPPORT_ID3
                         "Read ID3 tag",
 #endif
-                        "Lrc Directry");
+                        "Chord Directry");
 
     cp_names[0].string = "Use default codepage";
     cp_names[0].voice_id = -1;
@@ -2295,7 +2279,7 @@ static bool lrc_lyrics_menu(void)
     {
         switch (rb->do_menu(&menu, &selected, NULL, false))
         {
-            case LRC_MENU_ENCODING:
+            case _MENU_ENCODING:
                 prefs.encoding++;
                 old_val = prefs.encoding;
                 usb = rb->set_option("Encoding", &prefs.encoding, RB_INT,
@@ -2305,21 +2289,21 @@ static bool lrc_lyrics_menu(void)
                     save_changes();
                     if (current.type < NUM_TYPES)
                     {
-                        /* let reload lrc file to apply encoding setting */
+                        /* let reload chord file to apply encoding setting */
                         reset_current_data();
                     }
                 }
                 prefs.encoding--;
                 break;
-#ifdef LRC_SUPPORT_ID3
-            case LRC_MENU_READ_ID3:
+#ifdef CHORD_SUPPORT_ID3
+            case CHORD_MENU_READ_ID3:
                 usb = rb->set_bool("Read ID3 tag", &prefs.read_id3);
                 break;
 #endif
-            case LRC_MENU_LRC_DIR:
-                rb->strcpy(temp_buf, prefs.lrc_directory);
-                if (!rb->kbd_input(temp_buf, sizeof(prefs.lrc_directory), NULL))
-                    rb->strcpy(prefs.lrc_directory, temp_buf);
+            case CHORD_MENU_CHORD_DIR:
+                rb->strcpy(temp_buf, prefs.chord_directory);
+                if (!rb->kbd_input(temp_buf, sizeof(prefs.chord_directory), NULL))
+                    rb->strcpy(prefs.chord_directory, temp_buf);
                 break;
             case MENU_ATTACHED_USB:
                 usb = true;
@@ -2333,8 +2317,8 @@ static bool lrc_lyrics_menu(void)
     return usb;
 }
 
-#ifdef LRC_DEBUG
-static const char* lrc_debug_data(int selected, void * data,
+#ifdef CHORD_DEBUG
+static const char* chord_debug_data(int selected, void * data,
                                   char * buffer, size_t buffer_len)
 {
     (void)data;
@@ -2344,20 +2328,20 @@ static const char* lrc_debug_data(int selected, void * data,
             rb->strlcpy(buffer, current.mp3_file, buffer_len);
             break;
         case 1:
-            rb->strlcpy(buffer, current.lrc_file, buffer_len);
+            rb->strlcpy(buffer, current.chord_file, buffer_len);
             break;
         case 2:
             rb->snprintf(buffer, buffer_len, "buf usage: %d,%d/%d",
-                            (int)lrc_buffer_used, (int)lrc_buffer_end,
-                            (int)lrc_buffer_size);
+                            (int)chord_buffer_used, (int)chord_buffer_end,
+                            (int)chord_buffer_size);
             break;
         case 3:
             rb->snprintf(buffer, buffer_len, "line count: %d,%d",
-                            current.nlrcline, current.nlrcbrpos);
+                            current.n_chord_line, current.n_chord_brpos);
             break;
         case 4:
-            rb->snprintf(buffer, buffer_len, "loaded lrc? %s",
-                            current.loaded_lrc?"yes":"no");
+            rb->snprintf(buffer, buffer_len, "loaded chord? %s",
+                            current.loaded_chord?"yes":"no");
             break;
         case 5:
             rb->snprintf(buffer, buffer_len, "too many lines? %s",
@@ -2369,85 +2353,85 @@ static const char* lrc_debug_data(int selected, void * data,
     return buffer;
 }
 
-static bool lrc_debug_menu(void)
+static bool chord_debug_menu(void)
 {
     struct simplelist_info info;
     rb->simplelist_info_init(&info, "Debug", 6, NULL);
     info.scroll_all = true;
-    info.get_name = lrc_debug_data;
+    info.get_name = chord_debug_data;
     return rb->simplelist_show_list(&info);
 }
 #endif
 
-/* returns one of enum lrc_screen or enum plugin_status */
-static int lrc_menu(void)
+/* returns one of enum chord_screen or enum plugin_status */
+static int chord_menu(void)
 {
     enum {
-        LRC_MENU_THEME,
-        LRC_MENU_DISPLAY,
-        LRC_MENU_LYRICS,
-        LRC_MENU_PLAYBACK,
-#ifdef LRC_DEBUG
-        LRC_MENU_DEBUG,
+        CHORD_MENU_THEME,
+        CHORD_MENU_DISPLAY,
+        CHORD_MENU_LYRICS,
+        CHORD_MENU_PLAYBACK,
+#ifdef CHORD_DEBUG
+        CHORD_MENU_DEBUG,
 #endif
-        LRC_MENU_OFFSET,
-        LRC_MENU_TIMETAG_EDITOR,
-        LRC_MENU_QUIT,
+        CHORD_MENU_OFFSET,
+        CHORD_MENU_TIMETAG_EDITOR,
+        CHORD_MENU_QUIT,
     };
 
-    MENUITEM_STRINGLIST(menu, "Lrcplayer", NULL,
+    MENUITEM_STRINGLIST(menu, "Chordplayer", NULL,
                         "Theme Settings",
                         "Display Settings",
-                        "Lyrics Settings",
+                        "Chord Settings",
                         "Playback Control",
-#ifdef LRC_DEBUG
+#ifdef CHORD_DEBUG
                         "Debug",
 #endif
                         "Time Offset", "Timetag Editor",
                         "Quit");
-    int selected = 0, ret = LRC_GOTO_MENU;
+    int selected = 0, ret = CHORD_GOTO_MENU;
     bool usb = false;
 
-    while (ret == LRC_GOTO_MENU)
+    while (ret == CHORD_GOTO_MENU)
     {
         switch (rb->do_menu(&menu, &selected, NULL, false))
         {
-            case LRC_MENU_THEME:
-                usb = lrc_theme_menu();
+            case CHORD_MENU_THEME:
+                usb = chord_theme_menu();
                 break;
-            case LRC_MENU_DISPLAY:
-                usb = lrc_display_menu();
+            case CHORD_MENU_DISPLAY:
+                usb = chord_display_menu();
                 break;
-            case LRC_MENU_LYRICS:
-                usb = lrc_lyrics_menu();
+            case CHORD_MENU_LYRICS:
+                usb = chord_lyrics_menu();
                 break;
-            case LRC_MENU_PLAYBACK:
+            case CHORD_MENU_PLAYBACK:
                 usb = playback_control(NULL);
-                ret = LRC_GOTO_MAIN;
+                ret = CHORD_GOTO_MAIN;
                 break;
-#ifdef LRC_DEBUG
-            case LRC_MENU_DEBUG:
-                usb = lrc_debug_menu();
-                ret = LRC_GOTO_MAIN;
+#ifdef CHORD_DEBUG
+            case CHORD_MENU_DEBUG:
+                usb = chord_debug_menu();
+                ret = CHORD_GOTO_MAIN;
                 break;
 #endif
-            case LRC_MENU_OFFSET:
-                usb = (lrc_set_time("Time Offset", "sec", &current.offset,
+            case CHORD_MENU_OFFSET:
+                usb = (chord_set_time("Time Offset", "sec", &current.offset,
                                     10, -60*1000, 60*1000,
                                     LST_SET_MSEC|LST_SET_SEC) == 1);
-                ret = LRC_GOTO_MAIN;
+                ret = CHORD_GOTO_MAIN;
                 break;
-            case LRC_MENU_TIMETAG_EDITOR:
-                ret = LRC_GOTO_EDITOR;
+            case CHORD_MENU_TIMETAG_EDITOR:
+                ret = CHORD_GOTO_EDITOR;
                 break;
-            case LRC_MENU_QUIT:
+            case CHORD_MENU_QUIT:
                 ret = PLUGIN_OK;
                 break;
             case MENU_ATTACHED_USB:
                 usb = true;
                 break;
             default:
-                ret = LRC_GOTO_MAIN;
+                ret = CHORD_GOTO_MAIN;
                 break;
         }
         if (usb)
@@ -2457,9 +2441,9 @@ static int lrc_menu(void)
 }
 
 /*******************************
- * Main.
+ * Main. 
  *******************************/
-/* returns true if song has changed to know when to load new lyrics. */
+/* returns true if song has changed to know when to load new chords. */
 static bool check_audio_status(void)
 {
     static int last_audio_status = 0;
@@ -2487,7 +2471,7 @@ static void ff_rewind(long time)
 
 static int handle_button(void)
 {
-    int ret = LRC_GOTO_MAIN;
+    int ret = CHORD_GOTO_MAIN;
     static int step = 0;
     int limit, button = rb->get_action(CONTEXT_WPS, HZ/10);
     switch (button)
@@ -2596,10 +2580,10 @@ static int handle_button(void)
             }
             break;
         case ACTION_WPS_CONTEXT:
-            ret = LRC_GOTO_EDITOR;
+            ret = CHORD_GOTO_EDITOR;
             break;
         case ACTION_WPS_MENU:
-            ret = LRC_GOTO_MENU;
+            ret = CHORD_GOTO_MENU;
             break;
         default:
             if(rb->default_event_handler(button) == SYS_USB_CONNECTED)
@@ -2609,13 +2593,13 @@ static int handle_button(void)
     return ret;
 }
 
-static int lrc_main(void)
+static int chord_main(void)
 {
-    int ret = LRC_GOTO_MAIN;
+    int ret = CHORD_GOTO_MAIN;
     long id3_timeout = 0;
     bool update_display_state = true;
 
-    /* y offset of vp_lyrics */
+    /* y offset of vp_chords */
     int h = (prefs.display_title?font_ui_height:0)+
             (prefs.display_time?SYSFONT_HEIGHT*2:0);
 
@@ -2624,10 +2608,10 @@ static int lrc_main(void)
     {
         rb->viewportmanager_theme_enable(i, prefs.statusbar_on, &vp_info[i]);
         vp_info[i].font = uifont;
-        vp_lyrics[i] = vp_info[i];
-        vp_lyrics[i].flags &= ~VP_FLAG_ALIGNMENT_MASK;
-        vp_lyrics[i].y += h;
-        vp_lyrics[i].height -= h;
+        vp_chords[i] = vp_info[i];
+        vp_chords[i].flags &= ~VP_FLAG_ALIGNMENT_MASK;
+        vp_chords[i].y += h;
+        vp_chords[i].height -= h;
     }
 
 #ifdef HAVE_BACKLIGHT
@@ -2640,7 +2624,7 @@ static int lrc_main(void)
     if (!current.too_many_lines)
         calc_brpos(NULL, 0);
 
-    while (ret == LRC_GOTO_MAIN)
+    while (ret == CHORD_GOTO_MAIN)
     {
         if (check_audio_status())
         {
@@ -2656,7 +2640,7 @@ static int lrc_main(void)
                 reset_current_data();
                 rb->strcpy(current.mp3_file, current.id3->path);
                 id3_timeout = *rb->current_tick+HZ*3;
-                current.found_lrc = false;
+                current.found_chord = false;
             }
         }
         if (current.id3 && current.id3->length)
@@ -2687,25 +2671,25 @@ static int lrc_main(void)
             update_display_state = true;
             id3_timeout = 0;
 
-            current.found_lrc = find_lrc_file();
-#ifdef LRC_SUPPORT_ID3
-            if (!current.found_lrc && prefs.read_id3)
+            current.found_chord = find_chord_file();
+#ifdef CHORD_SUPPORT_ID3
+            if (!current.found_chord && prefs.read_id3)
             {
-                /* no lyrics file found. try to read from id3 tag. */
-                current.found_lrc = read_id3();
+                /* no chord file found. try to read from id3 tag. */
+                current.found_chord = read_id3();
             }
 #endif
         }
-        else if (current.found_lrc && !current.loaded_lrc)
+        else if (current.found_chord && !current.loaded_chord)
         {
-            /* current.loaded_lrc is false after changing encode setting */
+            /* current.loaded_chord is false after changing encode setting */
             update_display_state = true;
             display_state();
-            load_lrc_file();
+            load_chord_file();
         }
         if (update_display_state)
         {
-            if (current.type == TXT || current.type == ID3_USLT)
+            if (current.type == ID3_USLT)
                 current.wipe = false;
             else
                 current.wipe = prefs.wipe;
@@ -2717,7 +2701,7 @@ static int lrc_main(void)
             if (prefs.display_time)
                 display_time();
             if (!id3_timeout)
-                display_lrcs();
+                display_chords();
         }
 
         ret = handle_button();
@@ -2737,7 +2721,7 @@ static int lrc_main(void)
 /* this is the plugin entry point */
 enum plugin_status plugin_start(const void* parameter)
 {
-    int ret = LRC_GOTO_MAIN;
+    int ret = CHORD_GOTO_MAIN;
 
     /* initialize settings. */
     load_or_save_settings(false);
@@ -2745,30 +2729,30 @@ enum plugin_status plugin_start(const void* parameter)
     uifont = rb->screens[0]->getuifont();
     font_ui_height = rb->font_get(uifont)->height;
 
-    lrc_buffer = rb->plugin_get_buffer(&lrc_buffer_size);
-    lrc_buffer = ALIGN_UP(lrc_buffer, 4); /* 4 bytes aligned */
-    lrc_buffer_size = (lrc_buffer_size - 4)&~3;
+    chord_buffer = rb->plugin_get_buffer(&chord_buffer_size);
+    chord_buffer = ALIGN_UP(chord_buffer, 4); /* 4 bytes aligned */
+    chord_buffer_size = (chord_buffer_size - 4)&~3;
 
     reset_current_data();
     current.id3 = NULL;
     current.mp3_file[0] = 0;
-    current.lrc_file[0] = 0;
+    current.chord_file[0] = 0;
     current.ff_rewind = -1;
-    current.found_lrc = false;
+    current.found_chord = false;
     current.scroll = 0;
     if (parameter && check_audio_status())
     {
         const char *ext;
         rb->strcpy(current.mp3_file, current.id3->path);
-        /* use passed parameter as lrc file. */
-        rb->strcpy(current.lrc_file, parameter);
-        if (!rb->file_exists(current.lrc_file))
+        /* use passed parameter as chord file. */
+        rb->strcpy(current.chord_file, parameter);
+        if (!rb->file_exists(current.chord_file))
         {
             rb->splash(HZ, "Specified file does not exist.");
             return PLUGIN_ERROR;
         }
-        ext = rb->strrchr(current.lrc_file, '.');
-        if (!ext) ext = current.lrc_file;
+        ext = rb->strrchr(current.chord_file, '.');
+        if (!ext) ext = current.chord_file;
         for (current.type = 0; current.type < NUM_TYPES; current.type++)
         {
             if (!rb->strcasecmp(ext, extentions[current.type]))
@@ -2779,20 +2763,20 @@ enum plugin_status plugin_start(const void* parameter)
             rb->splashf(HZ, "%s is not supported", ext);
             return PLUGIN_ERROR;
         }
-        current.found_lrc = true;
+        current.found_chord = true;
     }
 
     while (ret >= PLUGIN_OTHER)
     {
         switch (ret)
         {
-            case LRC_GOTO_MAIN:
-                ret = lrc_main();
+            case CHORD_GOTO_MAIN:
+                ret = chord_main();
                 break;
-            case LRC_GOTO_MENU:
-                ret = lrc_menu();
+            case CHORD_GOTO_MENU:
+                ret = chord_menu();
                 break;
-            case LRC_GOTO_EDITOR:
+            case CHORD_GOTO_EDITOR:
                 ret = timetag_editor();
                 break;
             default:
