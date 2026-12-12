@@ -40,3 +40,6 @@ timing_*.csv
 rockbox/
 .rockbox-src/
 dist/
+
+# Local Rockbox simulator for demos (see .sim/README.txt)
+.sim/
