@@ -23,6 +23,6 @@ fi
 apt-get $APT_OPTS update -qq
 apt-get $APT_OPTS install -y -qq --no-install-recommends \
     build-essential ca-certificates git perl zip unzip bzip2 xz-utils \
-    wget curl patch texinfo flex bison gawk automake autoconf libtool \
+    wget curl patch texinfo flex bison gawk automake autoconf libtool libtool-bin \
     libgmp-dev libmpfr-dev libmpc-dev zstd >/dev/null
 git config --global --add safe.directory '*'
