@@ -1,0 +1,79 @@
+# Troubleshooting
+
+## Installing
+
+**"Windows protected your PC" / "unidentified developer"**
+The installers aren't signed. See [install.md](install.md#security-warnings).
+
+**The installer stops partway through downloading**
+Usually the internet connection dropped. Run the installer again: it reuses
+everything it already downloaded.
+
+**"the 'app' folder is missing"**
+You ran the installer from inside the zip. Unzip the whole download first,
+then run the installer from the unzipped folder.
+
+## The ChordBox window
+
+**The browser doesn't open**
+The text window shows an address starting with `http://127.0.0.1:`. Copy
+it into your browser.
+
+**"Can't reach ChordBox. Is its window still open?"**
+The text window was closed. Open ChordBox again from its shortcut.
+
+**"Choose folder…" does nothing**
+On some Linux setups the folder picker can't open. Paste the folder's
+location into the box instead.
+
+**My player isn't listed**
+Make sure it's plugged in and shows up as a drive (on an iPod running
+Rockbox, it should say it's connected over USB), then press **Look again**.
+Only players with Rockbox installed are listed.
+
+## Charts
+
+**A song fails with "couldn't find a beat"**
+The song is silent, very short, or has no steady rhythm (speech,
+ambient). Nothing to fix there.
+
+**A song fails with "LibsndfileError" or "InvalidDataError"**
+The file is damaged, or it's DRM-protected (old iTunes Store `.m4p` files).
+
+**The chords are wrong**
+The models make mistakes, especially in dense mixes, heavy distortion and
+songs with key changes. Try **More settings › Skip chords the model is
+less sure of** around 0.3, then **Only redo the layout** (no re-listening
+needed). You can also fix lines by hand: the `.chord` file is plain text
+([format](chord-format.md)).
+
+**Lines are split in the wrong places in songs that change time signature**
+ChordBox works out one time signature per song (the most common one), so
+songs in 7/8 for a verse, or that change halfway, get some lines cut in
+odd places.
+
+**Charting is very slow**
+Each song takes a few seconds on a recent computer. Older computers can
+take 20 or more. Charting a music folder on your computer is faster than
+charting straight off an iPod's disk.
+
+## On the player
+
+**"Incompatible version" when opening chord_player**
+The plugin was built for a different Rockbox version than yours. Check your
+version (**System › Rockbox Info**) and get the matching file
+([manual install](install-plugin-manually.md)). After you update Rockbox,
+install the matching plugin again.
+
+**The plugin opens but shows no chords**
+- Does the song have a chart? Look for `Chords/<song name>.chord` next to the song.
+- Was the song renamed after charting? The chart must have the same name as the song file.
+- Did you move the `Chords` folder? Check **Chord Settings › Chord Directory**
+  in the plugin's menu (default `/Chords`).
+
+**The chart runs ahead of or behind the music**
+Use **Time Offset** in the plugin's menu to shift it.
+
+**Still stuck?**
+[Open an issue](https://github.com/Lawrence-Pearce/ChordBox/issues) with your
+player model, Rockbox version, and what you expected to happen.

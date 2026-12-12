@@ -11,7 +11,6 @@ import json
 import os
 import queue
 import secrets
-import socket
 import subprocess
 import sys
 import threading
@@ -37,6 +36,9 @@ CONTENT_TYPES = {
     ".txt": "text/plain; charset=utf-8",
 }
 PREVIEW_LINES = 12
+# A fixed port keeps the page's address the same between launches, so the
+# browser remembers your settings (they're stored per address).
+DEFAULT_PORT = 47613
 
 # Options the page may set, with the type each must have.
 GUI_OPTIONS = {
@@ -297,18 +299,23 @@ class Handler(BaseHTTPRequestHandler):
             self.job.unsubscribe(q)
 
 
-def _free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+def _bind(port):
+    """A server on `port`, or on any free port if that one's taken
+    (e.g. ChordBox is already open)."""
+    for candidate in (port, 0):
+        try:
+            return ThreadingHTTPServer(("127.0.0.1", candidate), Handler)
+        except OSError:
+            continue
+    raise OSError("couldn't open a local port")
 
 
 def serve(open_browser=True, port=None):
-    port = port or _free_port()
+    httpd = _bind(port or DEFAULT_PORT)
+    port = httpd.server_address[1]
     token = secrets.token_urlsafe(24)
-    handler = type("BoundHandler", (Handler,),
-                   {"job": Job(), "token": token, "port": port})
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    httpd.RequestHandlerClass = type("BoundHandler", (Handler,),
+                                     {"job": Job(), "token": token, "port": port})
     httpd.daemon_threads = True
     url = f"http://127.0.0.1:{port}/?t={token}"
 

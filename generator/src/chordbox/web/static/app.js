@@ -292,7 +292,7 @@ function handle(event) {
       if (event.total === 0) summary = $("status").textContent || "Nothing to do.";
       else {
         summary = `${event.stopped ? "Stopped. " : ""}Charted ${event.done - event.failed} of ` +
-          `${event.total} songs in ${formatDuration(event.elapsed)}.`;
+          `${event.total} song${event.total === 1 ? "" : "s"} in ${formatDuration(event.elapsed)}.`;
       }
       $("status").textContent = summary;
       $("stamp").hidden = event.stopped || event.total === 0;
