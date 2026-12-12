@@ -43,3 +43,9 @@ dist/
 
 # Local Rockbox simulator for demos (see .sim/README.txt)
 .sim/
+
+# Screen recordings (contain the song: upload to GitHub, don't commit)
+*.mp4
+*.mov
+*.mkv
+*.webm
