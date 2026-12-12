@@ -1,8 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40">
-  <!-- The three-bar stripe mark from lawrencepearce.au, tilted on its bottom edge -->
-  <g transform="translate(0 38) skewX(-22.75) translate(0 -38)">
-    <polygon fill="#14b8a6" points="10,38 20.5,38 20.5,2 10,2"/>
-    <polygon fill="#1e8fe1" points="20,38 30.5,38 30.5,2 20,2"/>
-    <polygon fill="#1c3fcb" points="30,38 40,38 40,2 30,2"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -1.5 57.8 43.8">
+  <!-- ChordGlyph: a backwards C backed onto a G, built like the LP mark on lawrencepearce.au (soft corners, G knocked 2.5 degrees off true, turquoise second print out of register) -->
+  <style>.ink { fill: #14161f; } @media (prefers-color-scheme: dark) { .ink { fill: #ece5d0; } }</style>
+  <g fill="#14b8a6" transform="translate(1.8 1.8)"><path transform="translate(26 0) scale(-1 1)" d="M18 2H24A2 2 0 0 1 26 4V8A2 2 0 0 1 24 10H18A10 10 0 0 0 8 20V20A10 10 0 0 0 18 30H24A2 2 0 0 1 26 32V36A2 2 0 0 1 24 38H18A18 18 0 0 1 0 20V20A18 18 0 0 1 18 2Z"/><path transform="translate(26 0) rotate(-2.5 13.0 20)" d="M18 2H24A2 2 0 0 1 26 4V8A2 2 0 0 1 24 10H18A10 10 0 0 0 8 20V20A10 10 0 0 0 18 30H18V26H17A2 2 0 0 1 15 24V20A2 2 0 0 1 17 18H24A2 2 0 0 1 26 20V36A2 2 0 0 1 24 38H18A18 18 0 0 1 0 20V20A18 18 0 0 1 18 2Z"/></g>
+  <g class="ink"><path transform="translate(26 0) scale(-1 1)" d="M18 2H24A2 2 0 0 1 26 4V8A2 2 0 0 1 24 10H18A10 10 0 0 0 8 20V20A10 10 0 0 0 18 30H24A2 2 0 0 1 26 32V36A2 2 0 0 1 24 38H18A18 18 0 0 1 0 20V20A18 18 0 0 1 18 2Z"/><path transform="translate(26 0) rotate(-2.5 13.0 20)" d="M18 2H24A2 2 0 0 1 26 4V8A2 2 0 0 1 24 10H18A10 10 0 0 0 8 20V20A10 10 0 0 0 18 30H18V26H17A2 2 0 0 1 15 24V20A2 2 0 0 1 17 18H24A2 2 0 0 1 26 20V36A2 2 0 0 1 24 38H18A18 18 0 0 1 0 20V20A18 18 0 0 1 18 2Z"/></g>
 </svg>

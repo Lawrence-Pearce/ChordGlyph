@@ -1,6 +1,9 @@
-
-
-
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img src="docs/images/logo-light.svg" width="120" alt="ChordGlyph logo: a backwards C backed onto a G">
+  </picture>
+</p>
 
 # ChordGlyph
 

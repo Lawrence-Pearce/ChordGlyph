@@ -72,14 +72,8 @@ a:hover {
 
 .logo-mark {
   display: block;
-  width: 40px;
+  width: auto;
   height: 34px;
-}
-
-.logo-stripe {
-  transform-box: fill-box;
-  transform-origin: bottom;
-  transform: skewX(-22.75deg);
 }
 
 .wordmark {
