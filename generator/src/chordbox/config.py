@@ -125,8 +125,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--subdivisions", type=int, metavar="N", default=d["subdivisions"],
-        help="Chord cells per beat. Higher gives finer timing at the cost of "
-             "wider rows; 1 = one cell per beat. (default: %(default)s)",
+        help="Chord cells per beat. Each line has one cell per beat of the "
+             "bar, so 1 = a bar per line, 2 = half a bar, and so on. Higher "
+             "catches quicker changes. (default: %(default)s)",
     )
     p.add_argument(
         "--device", default=d["device"],

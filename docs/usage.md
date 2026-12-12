@@ -27,7 +27,7 @@ off an old iPod's disk.
 | Setting | What it does |
 |---|---|
 | **Chord names** | **Short** `G7` fits small screens best. **Short with bass** `G7/3` adds the bass note, written as an interval. **Full** `G:7/3` is the raw model output (Harte notation). |
-| **Cells per beat** | How finely each line is chopped. 2 (the default) catches most chord changes. 4 catches quick ones but makes lines twice as long. |
+| **Cells per beat** | How finely the beat is chopped. Each line always has one cell per beat of the bar (4 in 4/4), so at 1 a line is a whole bar, at 2 (the default) half a bar, at 4 a quarter. More cells catch quick chord changes, but give more, shorter lines that scroll by faster. |
 | **Repeat the chord name** | Writes the chord again at the start of each line, instead of `%` (meaning "same as before"). Easier to read mid-song. |
 | **Redo songs that already have a chart** | Normally finished songs are skipped. Tick this to redo everything. |
 

@@ -7,10 +7,13 @@ every song. A small plugin on your Rockbox player then scrolls the chart in
 time with the song, a bar per line, like a real chord sheet.
 
 ```
-[00:12.61]  D | % | % | A
-[00:13.92]  A | % | % | %
-[00:16.08]  A | % | % | C
+[00:15.60] Dm7 | %  | %  | %
+[00:16.53] A#M7| %  | %  | %
+[00:17.46]  Aa | %  | %  | %
+[00:18.39] Dm7 | %  | %  | %
 ```
+
+<sub>From the [example chart](examples/whatdoyousee/) for *whatdoyousee* by prodBigMike! and GlitchCat. Music provided by NoCopyrightSounds.</sub>
 
 ![The ChordBox window](docs/images/gui-light.png)
 
@@ -74,6 +77,7 @@ version), or a song shows no chords (no chart was made for it yet).
 - [crema](https://github.com/bmcfee/crema) by Brian McFee: chord recognition
 - [beat_this](https://github.com/CPJKU/beat_this) by CPJKU: beat and downbeat tracking
 - [Rockbox](https://www.rockbox.org), and its lrcplayer plugin by Teruaki Kawashima, which the chord player is built from
+- Example and demo music: *whatdoyousee* by prodBigMike! and GlitchCat, provided by [NoCopyrightSounds](https://ncs.io/whatdoyousee)
 
 ## Licence
 

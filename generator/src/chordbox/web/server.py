@@ -128,7 +128,8 @@ def build_config(body):
     for name, kind in GUI_OPTIONS.items():
         if name in body:
             options[name] = kind(body[name])
-    cfg = replace(Config(input_dir=folder), **options)
+    # verbosity 0: the console window is for people, not TensorFlow's notes
+    cfg = replace(Config(input_dir=folder, verbosity=0), **options)
     if cfg.compact_level not in (0, 1, 2):
         raise ValueError("Unknown chord name style.")
     if not 1 <= cfg.subdivisions <= 8:

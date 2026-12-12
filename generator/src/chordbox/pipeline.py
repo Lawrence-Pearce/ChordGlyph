@@ -467,12 +467,14 @@ def download_models():
     """Load both models once (downloading the beat checkpoint if needed) and
     run them on a second of silence, to prove the install works."""
     _stderr("Downloading and checking models (first time only)...")
-    init_worker()
     sr = 22050
     t = np.arange(sr * 3) / sr
     tone = (0.1 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
-    BEAT_MODEL(tone, sr)
-    CHORD_MODEL.predict(y=tone, sr=sr)
+    # TensorFlow prints alarming-looking GPU notes even when all is well
+    with silence_fds() if CONFIG.verbosity < 2 else nullcontext():
+        init_worker()
+        BEAT_MODEL(tone, sr)
+        CHORD_MODEL.predict(y=tone, sr=sr)
     _stderr("Models ready.")
 
 

@@ -52,13 +52,16 @@ def _load_av(path):
             raise ValueError("no audio stream in file")
         stream = container.streams.audio[0]
         sr = stream.codec_context.sample_rate or 44100
-        resampler = av.AudioResampler(format="flt", layout="mono", rate=sr)
+        # planar float in the file's own channel layout; we average the
+        # channels ourselves, exactly like the soundfile path, so a song gives
+        # the same signal (and level) whichever decoder reads it
+        resampler = av.AudioResampler(format="fltp", rate=sr)
         chunks = []
         for frame in container.decode(stream):
             for out in resampler.resample(frame):
-                chunks.append(out.to_ndarray().reshape(-1))
+                chunks.append(out.to_ndarray().mean(axis=0))
         for out in resampler.resample(None):  # flush
-            chunks.append(out.to_ndarray().reshape(-1))
+            chunks.append(out.to_ndarray().mean(axis=0))
 
     if not chunks:
         raise ValueError("file decoded to no audio")

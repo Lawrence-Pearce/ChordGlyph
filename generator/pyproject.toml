@@ -11,11 +11,17 @@ dependencies = [
     "crema==0.2.0",
     "tensorflow==2.15.1",
     "keras==2.15.0",
+    # On Windows the tensorflow wheel is a shim for tensorflow-intel, and the
+    # newest gcs-filesystem with a Windows wheel is 0.31. uv reads tensorflow's
+    # dependencies from its Linux wheel, so spell these out.
+    "tensorflow-intel==2.15.1; sys_platform == 'win32'",
+    "tensorflow-io-gcs-filesystem==0.31.0; sys_platform == 'win32'",
     "beat-this==1.1.0",
     "torch>=2.4",
     "torchaudio>=2.4",
     "numpy>=1.26,<2",          # TensorFlow 2.15 is built against numpy 1.x
     "setuptools<81",           # crema imports pkg_resources
+    "scikit-learn>=1.5,<1.6",  # crema's pickled LabelEncoder breaks on 1.6+ (__sklearn_tags__)
     "librosa>=0.11,<0.12",
     "soundfile>=0.12",
     "av>=12",                  # PyAV, bundles ffmpeg: m4a / aac / wma decoding
