@@ -177,7 +177,7 @@ async function installPlugin(device, button) {
     result.className = "plugin-result";
     result.replaceChildren(
       "Done. On your " + device.name + ", play a song that has a chart, then open " +
-      "Apps › chord_player. You can also select a .chord file to open it.");
+      "Plugins › Applications › chord_player. You can also select a .chord file to open it.");
     button.textContent = "Installed";
   } catch (err) {
     result.className = "plugin-result is-error";

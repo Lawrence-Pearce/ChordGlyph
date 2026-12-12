@@ -1,84 +1,172 @@
 # ChordGlyph
 
-**No streaming service shows chords, so I taught a 2004 iPod to.**
+**Chord charts that scroll along with your music, on an iPod from 2004.**
 
-ChordGlyph listens to your music on your computer and writes a chord chart for
-every song. A small plugin on your Rockbox player then scrolls the chart in
-time with the song, beat by beat, like a real chord sheet.
+ChordGlyph works out the chords to every song in your music library, then
+shows them in time with the song on an old iPod or Sansa running
+[Rockbox](https://www.rockbox.org). Play along on guitar or piano with no
+phone, no chord website and no subscription: just the player you already
+have.
 
-```
-[00:15.60] Dm7 | %  | %  | %
-[00:16.53] A#M7| %  | %  | %
-[00:17.46]  Aa | %  | %  | %
-[00:18.39] Dm7 | %  | %  | %
-```
+<!-- Demo video: drag chordbox-demo.mp4 into GitHub's editor here, so the link it makes sits on this line. -->
 
-<sub>From the [example chart](examples/whatdoyousee/) for *whatdoyousee* by prodBigMike! and GlitchCat. Music provided by NoCopyrightSounds.</sub>
+<p align="center">
+  <img src="docs/images/player.png" width="480" alt="An iPod 4th gen screen showing a chord chart: lines of chords such as Dm7, A#M7 and Aa, the current lines dark and the upcoming ones grey">
+</p>
 
-![The ChordGlyph window](docs/images/gui-light.png)
+<p align="center"><sub>
+<i>whatdoyousee</i> by prodBigMike! and GlitchCat, on a simulated iPod 4th gen.
+<code>A#M7</code> is B♭ major 7, <code>Aa</code> is A augmented, and <code>%</code> means keep playing the same chord.
+Music provided by NoCopyrightSounds.
+</sub></p>
 
-It comes in two parts:
+## Contents
 
-| Part | Runs on | Does |
+- [How it works](#how-it-works)
+- [What you need](#what-you-need)
+- [Get started](#get-started)
+- [Download the chord player](#download-the-chord-player)
+- [Help](#help)
+- [More documentation](#more-documentation)
+- [Credits](#credits)
+- [Licence](#licence)
+
+## How it works
+
+ChordGlyph comes in two parts:
+
+| Part | Runs on | What it does |
 |---|---|---|
-| **ChordGlyph app** | Windows, macOS or Linux | Listens to your songs with two AI models ([crema](https://github.com/bmcfee/crema) for chords, [beat_this](https://github.com/CPJKU/beat_this) for beats) and writes `.chord` files |
-| **Chord player plugin** | Your iPod or Sansa running [Rockbox](https://www.rockbox.org) | Shows the `.chord` file for the song that's playing |
+| **ChordGlyph app** | Your Windows, Mac or Linux computer | Listens to each song with two AI models ([crema](https://github.com/bmcfee/crema) for chords, [beat_this](https://github.com/CPJKU/beat_this) for beats and bars) and writes a `.chord` chart next to it |
+| **Chord player** | Your iPod or Sansa running Rockbox | Shows the chart for the song that's playing, one beat per cell, scrolling as the song goes |
+
+All the listening happens once, on your computer. The player only has to
+read a small text file, so it works on hardware from 2004.
 
 ## What you need
 
-- A computer with Windows 10 or later, macOS 12 or later, or Linux, and about 2 GB of free space
-- An internet connection for the first install (about 1.3 GB download)
-- A player running [Rockbox](https://www.rockbox.org): any iPod from the 1st gen to the Classic, the iPod mini or nano (1st/2nd gen), or a Sansa e200, c200, Fuze, Fuze+, Clip+ or Clip Zip
+- A computer with Windows 10 or later, macOS 12 or later, or Linux, with
+  about 2 GB of free space and an internet connection for the first install
+- A player running Rockbox 4.0 (or a recent daily build). Supported:
 
-Full details: [docs/requirements.md](docs/requirements.md).
+  | iPod | Sansa |
+  |---|---|
+  | 1st to 4th gen, Photo / Color, Video, Classic | e200, c200 |
+  | mini 1st and 2nd gen | Fuze, Fuze v2, Fuze+ |
+  | nano 1st and 2nd gen | Clip+, Clip Zip |
+
+  Don't have Rockbox yet? [Rockbox Utility](https://www.rockbox.org/download/)
+  installs it.
+
+Full details: [system requirements](docs/requirements.md).
 
 ## Get started
 
 ### 1. Install the app
 
-1. Download **`ChordGlyph-vX.Y.Z.zip`** from the [latest release](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest) and unzip it.
+1. Download **`ChordGlyph-v…zip`** from the
+   [latest release](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest)
+   and unzip it.
 2. Double-click the installer for your computer:
    - **Windows:** `Install ChordGlyph (Windows).bat`
    - **Mac:** `Install ChordGlyph (Mac).command`
    - **Linux:** run `sh install.sh` in a terminal
-3. Wait while it downloads everything (5 to 20 minutes). Then open **ChordGlyph** from your Desktop, Start menu or applications menu.
+3. Wait while it downloads everything it needs (about 1.3 GB, so 5 to 20
+   minutes). Then open **ChordGlyph** from your Desktop, Start menu or
+   applications menu.
 
-Windows or macOS may warn you about a downloaded file. [Here's what to click](docs/install.md#security-warnings).
+Windows and macOS warn about apps downloaded from the internet.
+[Here's what to click](docs/install.md#security-warnings).
 
 ### 2. Make the charts
 
-1. Plug in your player, or have your music folder handy.
-2. In ChordGlyph, choose your music folder (or press **Use the music on it** next to your player).
-3. Press **Make the charts**. Each song takes a few seconds (about 6 on my computer), so a big library is a leave-it-overnight job. You can stop and carry on later.
+1. Open ChordGlyph. It opens in your web browser, but runs entirely on your
+   computer.
+2. Choose your music folder.
+3. Press **Make the charts**. Each song takes a few seconds, so a big library
+   is a leave-it-overnight job. You can stop at any time and carry on later.
 
-More: [docs/usage.md](docs/usage.md).
+![The ChordGlyph window: choose a music folder, pick how charts should look, then make the charts](docs/images/gui-light.png)
 
-### 3. Put the chord player on your iPod
+Chart your music on your computer, not straight off the player: old players
+read files slowly. More in the [usage guide](docs/usage.md).
 
-With your player plugged in, press **Install the chord player** in ChordGlyph.
-Then, on the player, start a song and open **Apps › chord_player**.
+### 3. Put the chord player on your player
 
-To install it yourself instead, see [docs/install-plugin-manually.md](docs/install-plugin-manually.md).
+Plug in your player and press **Install the chord player** in ChordGlyph.
+Copy your music and its `Chords` folders across as usual.
 
-## Something wrong?
+On the player, start a song, then open **Plugins › Applications ›
+chord_player**. You can also open any `.chord` file from the file browser.
 
-See [docs/troubleshooting.md](docs/troubleshooting.md). The usual suspects:
-the plugin says *Incompatible version* (wrong file for your Rockbox
-version), or a song shows no chords (no chart was made for it yet).
+## Download the chord player
 
-## More
+The app installs the chord player for you. To install it by hand, download
+the file for your player below and follow the
+[manual install guide](docs/install-plugin-manually.md).
 
-- [The .chord file format](docs/chord-format.md), if you want to write or fix charts by hand
+These are for **Rockbox 4.0**, the current release. To check your version,
+look in **System › Rockbox Info** on the player.
+
+| Player | Chord player for Rockbox 4.0 |
+|---|---|
+| iPod 1st / 2nd gen | [chord_player-ipod1g2g-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-ipod1g2g-rockbox-4.0.rock) |
+| iPod 3rd gen | [chord_player-ipod3g-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-ipod3g-rockbox-4.0.rock) |
+| iPod 4th gen (grey screen) | [chord_player-ipod4g-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-ipod4g-rockbox-4.0.rock) |
+| iPod Photo / Color | [chord_player-ipodcolor-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-ipodcolor-rockbox-4.0.rock) |
+| iPod mini 1st gen | [chord_player-ipodmini1g-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-ipodmini1g-rockbox-4.0.rock) |
+| iPod mini 2nd gen | [chord_player-ipodmini2g-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-ipodmini2g-rockbox-4.0.rock) |
+| iPod nano 1st gen | [chord_player-ipodnano1g-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-ipodnano1g-rockbox-4.0.rock) |
+| iPod nano 2nd gen | [chord_player-ipodnano2g-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-ipodnano2g-rockbox-4.0.rock) |
+| iPod Video (5th / 5.5th gen) | [chord_player-ipodvideo-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-ipodvideo-rockbox-4.0.rock) |
+| iPod Classic | [chord_player-ipod6g-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-ipod6g-rockbox-4.0.rock) |
+| Sansa e200 | [chord_player-sansae200-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-sansae200-rockbox-4.0.rock) |
+| Sansa c200 | [chord_player-sansac200-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-sansac200-rockbox-4.0.rock) |
+| Sansa Fuze | [chord_player-sansafuze-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-sansafuze-rockbox-4.0.rock) |
+| Sansa Fuze v2 | [chord_player-sansafuzev2-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-sansafuzev2-rockbox-4.0.rock) |
+| Sansa Fuze+ | [chord_player-sansafuzeplus-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-sansafuzeplus-rockbox-4.0.rock) |
+| Sansa Clip+ | [chord_player-sansaclipplus-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-sansaclipplus-rockbox-4.0.rock) |
+| Sansa Clip Zip | [chord_player-sansaclipzip-rockbox-4.0.rock](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest/download/chord_player-sansaclipzip-rockbox-4.0.rock) |
+
+**On a daily build?** A plugin only loads on the exact Rockbox build it was
+made for. Each [release](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest)
+also has a complete Rockbox with the chord player built in
+(`rockbox-<player>-chordglyph-<build>.zip`) and a matching plugin. The
+[manual install guide](docs/install-plugin-manually.md#daily-builds) explains
+which to use.
+
+## Help
+
+The [troubleshooting guide](docs/troubleshooting.md) covers the usual problems:
+
+- **The player says *Incompatible version*:** the plugin file doesn't match
+  your Rockbox version. See [Download the chord player](#download-the-chord-player).
+- **A song shows no chords:** it doesn't have a chart yet, or its `Chords`
+  folder wasn't copied to the player.
+- **The chords are a little early or late:** change **Time Offset** in the
+  chord player's menu.
+
+Still stuck? [Open an issue](https://github.com/Lawrence-Pearce/ChordGlyph/issues).
+
+## More documentation
+
+- [Usage guide](docs/usage.md): every setting, and the command-line version
+- [The `.chord` format](docs/chord-format.md), to write or fix charts by hand
+- [Example chart](examples/whatdoyousee/) for the song in the demo
 - [Building from source](docs/building.md) and [contributing](CONTRIBUTING.md)
-- [The write-up](https://lawrencepearce.au/projects/chordglyph/) on why this exists
+- [The write-up](https://lawrencepearce.au/projects/chordbox/): why this
+  exists and how it was made
 
 ## Credits
 
 - [crema](https://github.com/bmcfee/crema) by Brian McFee: chord recognition
 - [beat_this](https://github.com/CPJKU/beat_this) by CPJKU: beat and downbeat tracking
-- [Rockbox](https://www.rockbox.org), and its lrcplayer plugin by Teruaki Kawashima, which the chord player is built from
-- Example and demo music: *whatdoyousee* by prodBigMike! and GlitchCat, provided by [NoCopyrightSounds](https://ncs.io/whatdoyousee)
+- [Rockbox](https://www.rockbox.org), and its lrcplayer plugin by Teruaki
+  Kawashima, which the chord player is built from
+- Demo music: *whatdoyousee* by prodBigMike! and GlitchCat, provided by
+  [NoCopyrightSounds](https://ncs.io/whatdoyousee)
 
 ## Licence
 
-GPL-2.0-or-later. See [LICENSE](LICENSE). The bundled fonts use the SIL Open Font License.
+GPL-2.0-or-later: see [LICENSE](LICENSE). The bundled fonts use the SIL Open
+Font License.

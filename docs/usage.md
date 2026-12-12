@@ -71,7 +71,7 @@ Music/
 
 1. Install the chord player ([README step 3](../README.md#3-put-the-chord-player-on-your-ipod)).
 2. Play a song that has a chart.
-3. Open **Apps › chord_player**. The current line is highlighted and the
+3. Open **Plugins › Applications › chord_player**. The current line is highlighted and the
    chart scrolls with the song.
 
 While it's open, the usual buttons control playback (play/pause, skip, seek,
