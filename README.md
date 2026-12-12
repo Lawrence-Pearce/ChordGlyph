@@ -1,3 +1,7 @@
+
+
+
+
 # ChordGlyph
 
 **Chord charts that scroll along with your music, on an iPod from 2004.**
@@ -8,7 +12,8 @@ shows them in time with the song on an old iPod or Sansa running
 phone, no chord website and no subscription: just the player you already
 have.
 
-<!-- Demo video: drag chordbox-demo.mp4 into GitHub's editor here, so the link it makes sits on this line. -->
+https://github.com/user-attachments/assets/f5476604-afe6-4e0a-a21d-766b880d12b5
+
 
 <p align="center">
   <img src="docs/images/player.png" width="480" alt="An iPod 4th gen screen showing a chord chart: lines of chords such as Dm7, A#M7 and Aa, the current lines dark and the upcoming ones grey">
