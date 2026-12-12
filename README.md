@@ -15,9 +15,6 @@ have.
 https://github.com/user-attachments/assets/f5476604-afe6-4e0a-a21d-766b880d12b5
 
 
-<p align="center">
-  <img src="docs/images/player.png" width="480" alt="An iPod 4th gen screen showing a chord chart: lines of chords such as Dm7, A#M7 and Aa, the current lines dark and the upcoming ones grey">
-</p>
 
 <p align="center"><sub>
 <i>whatdoyousee</i> by prodBigMike! and GlitchCat, on a simulated iPod 4th gen.
