@@ -323,7 +323,7 @@ def serve(open_browser=True, port=None):
     print(f"ChordBox {__version__} is running.")
     print("Your browser should open by itself. If it doesn't, open this address:")
     print(f"  {url}")
-    print("Keep this window open while you use ChordBox. Close it to quit.")
+    print("Keep this window open while you use ChordBox. Close it to quit.", flush=True)
     if open_browser:
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
     try:
