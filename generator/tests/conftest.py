@@ -1,7 +1,7 @@
 import pytest
 
-from chordbox import pipeline
-from chordbox.config import Config
+from chordglyph import pipeline
+from chordglyph.config import Config
 
 
 def make_data(n_beats=33, beat=0.5, beats_per_bar=4, chords=None):

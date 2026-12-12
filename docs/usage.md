@@ -1,23 +1,23 @@
-# Using ChordBox
+# Using ChordGlyph
 
 ## Making charts
 
-Open **ChordBox**. Your browser shows three "files" to fill in.
+Open **ChordGlyph**. Your browser shows three "files" to fill in.
 
 ### File 1: Music
 
-Tell ChordBox where your songs are. Either:
+Tell ChordGlyph where your songs are. Either:
 
 - press **Use the music on it** next to your player, if it's plugged in and
   shows up there, or
 - press **Choose folder…** and pick the folder with your music, or
 - paste the folder's location into the box.
 
-ChordBox looks through that folder and every folder inside it.
+ChordGlyph looks through that folder and every folder inside it.
 
 **Player or computer?** Pointing it straight at the player is simplest:
 the charts end up exactly where the chord player looks. If you manage your
-music on your computer and copy it across, point ChordBox at your
+music on your computer and copy it across, point ChordGlyph at your
 computer's music folder instead, and the `Chords` folders get copied along
 with the songs. Running on your computer is also faster than reading songs
 off an old iPod's disk.
@@ -33,7 +33,7 @@ off an old iPod's disk.
 
 Under **More settings**:
 
-- **Only redo the layout of existing charts:** ChordBox remembers what it
+- **Only redo the layout of existing charts:** ChordGlyph remembers what it
   heard in each song (in a hidden `.chord` folder). This rebuilds every chart
   from that memory in seconds, without listening again. Use it after
   changing the layout settings.
@@ -49,7 +49,7 @@ long is left, and a preview of the latest chart. Songs that can't be charted
 (too short, damaged, or with no beat, like an audiobook) are listed with the
 reason, and the rest carry on.
 
-**Stop after this song** stops cleanly. Next time, ChordBox skips the songs
+**Stop after this song** stops cleanly. Next time, ChordGlyph skips the songs
 it already did and carries on.
 
 ### Where the charts go
@@ -92,15 +92,15 @@ from the settings.
 ## For power users: the command line
 
 Everything the window does is also available from a terminal. From the
-install folder (`%LOCALAPPDATA%\ChordBox\app`, `~/Library/Application Support/ChordBox/app`
-or `~/.local/share/chordbox/app`):
+install folder (`%LOCALAPPDATA%\ChordGlyph\app`, `~/Library/Application Support/ChordGlyph/app`
+or `~/.local/share/chordglyph/app`):
 
 ```sh
-uv run chordbox-cli ~/Music                 # chart everything new
-uv run chordbox-cli ~/Music --reformat --compact-level 1
-uv run chordbox-cli ~/Music -j 4 --log timing.csv
-uv run chordbox-cli --help                  # every option
+uv run chordglyph-cli ~/Music                 # chart everything new
+uv run chordglyph-cli ~/Music --reformat --compact-level 1
+uv run chordglyph-cli ~/Music -j 4 --log timing.csv
+uv run chordglyph-cli --help                  # every option
 ```
 
-Running `chordbox ~/Music` (with a folder) also uses the command line
+Running `chordglyph ~/Music` (with a folder) also uses the command line
 instead of opening the window.

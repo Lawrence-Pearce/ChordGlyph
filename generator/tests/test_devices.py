@@ -1,6 +1,6 @@
 import os
 
-from chordbox import devices
+from chordglyph import devices
 
 
 def make_player(root, name="IPOD", target="ipod4g", version="4.0"):

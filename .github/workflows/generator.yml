@@ -47,4 +47,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen --extra cpu --no-dev
-      - run: uv run --no-sync chordbox-cli --download-models
+      - run: uv run --no-sync chordglyph-cli --download-models

@@ -1,4 +1,4 @@
-"""Command-line entry point: ``chordbox-cli <music folder> [options]``."""
+"""Command-line entry point: ``chordglyph-cli <music folder> [options]``."""
 
 import multiprocessing
 

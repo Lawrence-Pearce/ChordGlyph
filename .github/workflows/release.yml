@@ -2,7 +2,7 @@ name: Release
 
 # Push a tag like v0.2.0 to build everything and publish a GitHub Release.
 # The asset names are a contract: the generator's "Install plugin" button
-# looks them up (generator/src/chordbox/plugin_install.py).
+# looks them up (generator/src/chordglyph/plugin_install.py).
 
 on:
   push:
@@ -30,14 +30,14 @@ jobs:
           merge-multiple: true
       - name: Generator download (installers + app)
         run: |
-          stage="ChordBox-${GITHUB_REF_NAME}"
+          stage="ChordGlyph-${GITHUB_REF_NAME}"
           mkdir -p "$stage"
           cp installer/* "$stage/"
           cp -r generator "$stage/app"
           rm -rf "$stage/app/tests" "$stage/app/dev"
           cp LICENSE "$stage/"
-          (cd "$stage" && zip -qr "../dist/ChordBox-${GITHUB_REF_NAME}.zip" .)
+          (cd "$stage" && zip -qr "../dist/ChordGlyph-${GITHUB_REF_NAME}.zip" .)
       - run: cd dist && sha256sum * > SHA256SUMS
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes --title "ChordBox $GITHUB_REF_NAME"
+        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes --title "ChordGlyph $GITHUB_REF_NAME"

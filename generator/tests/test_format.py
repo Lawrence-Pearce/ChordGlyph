@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from chordbox import pipeline
-from chordbox.pipeline import ChordBoxError
+from chordglyph import pipeline
+from chordglyph.pipeline import ChordGlyphError
 
 from .conftest import make_data
 
@@ -83,13 +83,13 @@ def test_no_beats_is_a_friendly_error(configure):
     configure()
     data = make_data()
     data["beats"] = [0.0]
-    with pytest.raises(ChordBoxError, match="beat"):
+    with pytest.raises(ChordGlyphError, match="beat"):
         pipeline.format_chords(data)
 
 
 def test_no_chords_is_a_friendly_error(configure):
     configure(confidence_threshold=1.0)
-    with pytest.raises(ChordBoxError, match="no chords"):
+    with pytest.raises(ChordGlyphError, match="no chords"):
         pipeline.format_chords(make_data())
 
 

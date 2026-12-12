@@ -1,6 +1,6 @@
 # What you need
 
-## Computer (for the ChordBox app)
+## Computer (for the ChordGlyph app)
 
 | | Minimum | Better |
 |---|---|---|
@@ -27,7 +27,7 @@ WMA. Files with DRM (old iTunes Store purchases, `.m4p`) can't be read.
 
 ## Player (for the chord player plugin)
 
-A player with [Rockbox](https://www.rockbox.org) installed. ChordBox builds
+A player with [Rockbox](https://www.rockbox.org) installed. ChordGlyph builds
 the plugin for:
 
 | Apple | SanDisk |
@@ -44,6 +44,6 @@ yours: on the player, go to **System › Rockbox Info**.
 
 - **4.0** (the current release): fully supported. This is what most people have.
 - **A daily build** (a version like `cebef3174f-261212`): supported only if it's the
-  exact build ChordBox was made against. Otherwise, ChordBox's release
+  exact build ChordGlyph was made against. Otherwise, ChordGlyph's release
   includes a complete Rockbox for your player with the chord player already in it.
   See [install-plugin-manually.md](install-plugin-manually.md#daily-builds).

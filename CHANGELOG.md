@@ -4,7 +4,11 @@
 
 First public release.
 
-- ChordBox app with a window (opens in your browser) and a command line
+Renamed from ChordBox before release: that name was generic and already used
+by about 20 GitHub projects. ChordGlyph is nearly unused, and a glyph is
+exactly what the player draws: one chord symbol on a tiny screen.
+
+- ChordGlyph app with a window (opens in your browser) and a command line
 - One-click installers for Windows, macOS and Linux
 - m4a / AAC / ALAC / WMA support
 - Finds plugged-in Rockbox players and installs the chord player for you

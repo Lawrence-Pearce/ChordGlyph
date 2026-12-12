@@ -29,9 +29,9 @@ Lines without a time tag are ignored. Lines don't have to be in time order,
 and one line can carry several time tags (`[00:10.00][01:20.00]G | D`) to
 show up more than once. Keep each line under 256 characters.
 
-## Chart layout (what ChordBox writes)
+## Chart layout (what ChordGlyph writes)
 
-After the time tag, ChordBox writes a line split into **cells** with `|`,
+After the time tag, ChordGlyph writes a line split into **cells** with `|`,
 with as many cells as there are beats in a bar:
 
 - each cell is one beat, or a fraction of one with *Cells per beat* above 1
@@ -53,7 +53,7 @@ you writing anything else there (lyrics, section names like `Chorus`).
 
 ## Chord names
 
-ChordBox shortens the model's Harte notation (`root:quality/bass`):
+ChordGlyph shortens the model's Harte notation (`root:quality/bass`):
 
 | Harte | Short | Short with bass |
 |---|---|---|
@@ -71,7 +71,7 @@ the fifth), as the model gives it.
 
 ## Encoding
 
-ChordBox writes UTF-8. Files with a UTF-8 or UTF-16 byte-order mark are
+ChordGlyph writes UTF-8. Files with a UTF-8 or UTF-16 byte-order mark are
 detected automatically; for others the plugin uses **Chord Settings ›
 Encoding**. Chord names are plain ASCII, so this only matters for titles
 and anything you add yourself.

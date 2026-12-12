@@ -4,7 +4,7 @@
 
 ```
 plugin/      the Rockbox plugin (C) and the scripts that build it
-generator/   the ChordBox app (Python package "chordbox")
+generator/   the ChordGlyph app (Python package "chordglyph")
 installer/   the end-user install scripts shipped in each release
 docs/        user and developer documentation
 .github/     CI: plugin builds, generator tests, releases
@@ -18,8 +18,8 @@ Needs [uv](https://docs.astral.sh/uv/). uv fetches Python 3.11 itself
 ```sh
 cd generator
 uv sync --extra cpu              # or --extra gpu for CUDA torch (Linux/Windows)
-uv run chordbox                  # the window
-uv run chordbox-cli ~/Music      # the command line
+uv run chordglyph                  # the window
+uv run chordglyph-cli ~/Music      # the command line
 ```
 
 Tests need only numpy, not the models:
@@ -61,7 +61,7 @@ Then, from this repo:
 
 ```sh
 plugin/build.sh stable ipod4g     # dist/chord_player-ipod4g-rockbox-4.0.rock
-plugin/build.sh daily ipod4g      # also dist/rockbox-ipod4g-chordbox-<sha>.zip
+plugin/build.sh daily ipod4g      # also dist/rockbox-ipod4g-chordglyph-<sha>.zip
 ```
 
 `build.sh` fetches the pinned Rockbox commit into `.rockbox-src/`, adds the
@@ -81,11 +81,11 @@ the change arrived in.
 ## Releases
 
 1. Update `CHANGELOG.md` and the version in `generator/pyproject.toml` and
-   `generator/src/chordbox/__init__.py`.
+   `generator/src/chordglyph/__init__.py`.
 2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
 3. `release.yml` builds every plugin, runs the tests, and publishes a GitHub
    Release with the `.rock` files, daily zips, `SHA256SUMS` and the
-   `ChordBox-vX.Y.Z.zip` installer bundle.
+   `ChordGlyph-vX.Y.Z.zip` installer bundle.
 
 Release asset names are relied on by `plugin_install.py`. Don't rename them
 without updating it.

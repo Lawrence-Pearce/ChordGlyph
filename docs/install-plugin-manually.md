@@ -1,13 +1,13 @@
 # Installing the chord player by hand
 
-The ChordBox app can install the plugin for you (**File 3** in the window).
+The ChordGlyph app can install the plugin for you (**File 3** in the window).
 If you'd rather do it yourself, or the app can't:
 
 1. **Find your Rockbox version and model.** On the player: **System ›
    Rockbox Info**. Or open the file `.rockbox/rockbox-info.txt` on the player's
    drive and look at the `Target:` and `Version:` lines.
 2. **Download the matching file** from the
-   [latest release](https://github.com/Lawrence-Pearce/ChordBox/releases/latest):
+   [latest release](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest):
    `chord_player-<target>-rockbox-<version>.rock`. For example, an iPod 4th gen
    on Rockbox 4.0 needs `chord_player-ipod4g-rockbox-4.0.rock`.
 3. **Plug in the player** and copy the file into `.rockbox/rocks/apps/` on
@@ -47,7 +47,7 @@ If your version looks like `cebef3174f-261212`, you run a Rockbox *daily
 build*. The plugin has to be built for that exact build:
 
 - If the release has `chord_player-<target>-rockbox-<first part of your version>.rock`, use it.
-- Otherwise, the release also has **`rockbox-<target>-chordbox-<version>.zip`**:
+- Otherwise, the release also has **`rockbox-<target>-chordglyph-<version>.zip`**:
   a complete Rockbox with the chord player built in. Install it like any
   Rockbox update: unzip it onto the root of the player's drive, letting it
   replace the `.rockbox` folder. Your settings are kept, but back up the

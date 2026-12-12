@@ -1,4 +1,4 @@
-"""The ChordBox window: a small local web app opened in your browser.
+"""The ChordGlyph window: a small local web app opened in your browser.
 
 Standard library only. The server listens on 127.0.0.1 (never the network)
 and every API call must carry a random token that's only in the URL we open,
@@ -162,7 +162,7 @@ def build_config(body, need_folder=True):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "ChordBox"
+    server_version = "ChordGlyph"
     job: Job
     token: str
     port: int
@@ -178,7 +178,7 @@ class Handler(BaseHTTPRequestHandler):
         return host in (f"127.0.0.1:{self.port}", f"localhost:{self.port}")
 
     def _token_ok(self, query):
-        given = self.headers.get("X-ChordBox-Token") or query.get("t", [""])[0]
+        given = self.headers.get("X-ChordGlyph-Token") or query.get("t", [""])[0]
         return secrets.compare_digest(given, self.token)
 
     # responses
@@ -308,7 +308,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             cfg = build_config(body, need_folder=False)
             lines = pipeline.format_chords(LAYOUT_SAMPLE, cfg).splitlines()
-        except pipeline.ChordBoxError as e:
+        except pipeline.ChordGlyphError as e:
             lines, error = [], str(e)
         except (ValueError, TypeError) as e:
             return self._json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
@@ -343,7 +343,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def _bind(port):
     """A server on `port`, or on any free port if that one's taken
-    (e.g. ChordBox is already open)."""
+    (e.g. ChordGlyph is already open)."""
     for candidate in (port, 0):
         try:
             return ThreadingHTTPServer(("127.0.0.1", candidate), Handler)
@@ -361,10 +361,10 @@ def serve(open_browser=True, port=None):
     httpd.daemon_threads = True
     url = f"http://127.0.0.1:{port}/?t={token}"
 
-    print(f"ChordBox {__version__} is running.")
+    print(f"ChordGlyph {__version__} is running.")
     print("Your browser should open by itself. If it doesn't, open this address:")
     print(f"  {url}")
-    print("Keep this window open while you use ChordBox. Close it to quit.", flush=True)
+    print("Keep this window open while you use ChordGlyph. Close it to quit.", flush=True)
     if open_browser:
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
     try:

@@ -4,7 +4,7 @@
 #   plugin/build.sh stable|daily TARGET [OUTDIR]
 #
 # stable: writes chord_player-TARGET-rockbox-<version>.rock
-# daily:  also writes rockbox-TARGET-chordbox-<sha>.zip, a full Rockbox
+# daily:  also writes rockbox-TARGET-chordglyph-<sha>.zip, a full Rockbox
 #         install with the plugin included
 #
 # Needs the ARM toolchain for that Rockbox version on PATH (build it with
@@ -56,6 +56,6 @@ else
     SHORT=$(git -C "$SRC" rev-parse --short=10 HEAD)
     cp apps/plugins/chord_player.rock "$OUT/chord_player-$TARGET-rockbox-$SHORT.rock"
     make zip >/dev/null
-    cp rockbox.zip "$OUT/rockbox-$TARGET-chordbox-$SHORT.zip"
+    cp rockbox.zip "$OUT/rockbox-$TARGET-chordglyph-$SHORT.zip"
 fi
 echo "built $KIND $TARGET -> $OUT"

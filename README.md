@@ -1,8 +1,8 @@
-# ChordBox
+# ChordGlyph
 
 **No streaming service shows chords, so I taught a 2004 iPod to.**
 
-ChordBox listens to your music on your computer and writes a chord chart for
+ChordGlyph listens to your music on your computer and writes a chord chart for
 every song. A small plugin on your Rockbox player then scrolls the chart in
 time with the song, beat by beat, like a real chord sheet.
 
@@ -15,13 +15,13 @@ time with the song, beat by beat, like a real chord sheet.
 
 <sub>From the [example chart](examples/whatdoyousee/) for *whatdoyousee* by prodBigMike! and GlitchCat. Music provided by NoCopyrightSounds.</sub>
 
-![The ChordBox window](docs/images/gui-light.png)
+![The ChordGlyph window](docs/images/gui-light.png)
 
 It comes in two parts:
 
 | Part | Runs on | Does |
 |---|---|---|
-| **ChordBox app** | Windows, macOS or Linux | Listens to your songs with two AI models ([crema](https://github.com/bmcfee/crema) for chords, [beat_this](https://github.com/CPJKU/beat_this) for beats) and writes `.chord` files |
+| **ChordGlyph app** | Windows, macOS or Linux | Listens to your songs with two AI models ([crema](https://github.com/bmcfee/crema) for chords, [beat_this](https://github.com/CPJKU/beat_this) for beats) and writes `.chord` files |
 | **Chord player plugin** | Your iPod or Sansa running [Rockbox](https://www.rockbox.org) | Shows the `.chord` file for the song that's playing |
 
 ## What you need
@@ -36,26 +36,26 @@ Full details: [docs/requirements.md](docs/requirements.md).
 
 ### 1. Install the app
 
-1. Download **`ChordBox-vX.Y.Z.zip`** from the [latest release](https://github.com/Lawrence-Pearce/ChordBox/releases/latest) and unzip it.
+1. Download **`ChordGlyph-vX.Y.Z.zip`** from the [latest release](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest) and unzip it.
 2. Double-click the installer for your computer:
-   - **Windows:** `Install ChordBox (Windows).bat`
-   - **Mac:** `Install ChordBox (Mac).command`
+   - **Windows:** `Install ChordGlyph (Windows).bat`
+   - **Mac:** `Install ChordGlyph (Mac).command`
    - **Linux:** run `sh install.sh` in a terminal
-3. Wait while it downloads everything (5 to 20 minutes). Then open **ChordBox** from your Desktop, Start menu or applications menu.
+3. Wait while it downloads everything (5 to 20 minutes). Then open **ChordGlyph** from your Desktop, Start menu or applications menu.
 
 Windows or macOS may warn you about a downloaded file. [Here's what to click](docs/install.md#security-warnings).
 
 ### 2. Make the charts
 
 1. Plug in your player, or have your music folder handy.
-2. In ChordBox, choose your music folder (or press **Use the music on it** next to your player).
+2. In ChordGlyph, choose your music folder (or press **Use the music on it** next to your player).
 3. Press **Make the charts**. Each song takes a few seconds (about 6 on my computer), so a big library is a leave-it-overnight job. You can stop and carry on later.
 
 More: [docs/usage.md](docs/usage.md).
 
 ### 3. Put the chord player on your iPod
 
-With your player plugged in, press **Install the chord player** in ChordBox.
+With your player plugged in, press **Install the chord player** in ChordGlyph.
 Then, on the player, start a song and open **Apps › chord_player**.
 
 To install it yourself instead, see [docs/install-plugin-manually.md](docs/install-plugin-manually.md).
@@ -70,7 +70,7 @@ version), or a song shows no chords (no chart was made for it yet).
 
 - [The .chord file format](docs/chord-format.md), if you want to write or fix charts by hand
 - [Building from source](docs/building.md) and [contributing](CONTRIBUTING.md)
-- [The write-up](https://lawrencepearce.au/projects/chordbox/) on why this exists
+- [The write-up](https://lawrencepearce.au/projects/chordglyph/) on why this exists
 
 ## Credits
 

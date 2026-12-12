@@ -1,7 +1,7 @@
-"""``chordbox`` / ``python -m chordbox``: open the ChordBox window in your browser.
+"""``chordglyph`` / ``python -m chordglyph``: open the ChordGlyph window in your browser.
 
 Any arguments are passed to the command-line tool instead, so
-``python -m chordbox ~/Music`` behaves like ``chordbox-cli ~/Music``.
+``python -m chordglyph ~/Music`` behaves like ``chordglyph-cli ~/Music``.
 """
 
 import multiprocessing

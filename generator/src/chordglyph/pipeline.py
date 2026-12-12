@@ -46,7 +46,7 @@ CACHE_EXT = ".json"
 LEGACY_CACHE_EXT = ".pkl"   # version 1 caches, read once and converted
 
 
-class ChordBoxError(Exception):
+class ChordGlyphError(Exception):
     """A per-file problem worth showing to the user as-is."""
 
 
@@ -128,7 +128,7 @@ def format_chords(data, cfg=None):
     downbeats = np.asarray(data["downbeats"], dtype=np.float64)
 
     if len(beats) < 2:
-        raise ChordBoxError("couldn't find a beat (too short, silent, or no rhythm)")
+        raise ChordGlyphError("couldn't find a beat (too short, silent, or no rhythm)")
 
     _, beats_per_bar = get_time_sig(beats, downbeats)
 
@@ -177,10 +177,10 @@ def make_chord_cells(raw_chords, beats, beats_per_bar, cfg=None):
     chords_content = ""
     beat_length = get_median_difference_beats(beats)
     if not beat_length > 0:
-        raise ChordBoxError("couldn't work out the beat length")
+        raise ChordGlyphError("couldn't work out the beat length")
     cells = list(chords_to_beats(raw_chords, beat_length, cfg))
     if not cells:
-        raise ChordBoxError("no chords found (try a lower --confidence-threshold)")
+        raise ChordGlyphError("no chords found (try a lower --confidence-threshold)")
 
     cell_width = max(len(label) for _, label in cells)
 
@@ -343,7 +343,7 @@ def process_single_file(file_path):
     else:
         signal, sr = load_mono(file_path)
         if len(signal) < sr * 2:
-            raise ChordBoxError("shorter than 2 seconds")
+            raise ChordGlyphError("shorter than 2 seconds")
         data = infer(signal, sr)
         save_cache(generate_cache_path(file_path), data)
 
@@ -388,7 +388,7 @@ def safe_process(file_path):
         with silence_fds() if CONFIG.verbosity < 2 else nullcontext():
             process_single_file(file_path)
         return file_path, ""
-    except ChordBoxError as e:
+    except ChordGlyphError as e:
         return file_path, str(e)
     except Exception as e:
         return file_path, repr(e)
@@ -525,7 +525,7 @@ def reformat_all(listener=None, stop=None):
         output = chord_path_from_cache(cache_path)
         try:
             write_to_file(output, format_chords(load_cache(cache_path)))
-        except ChordBoxError as e:
+        except ChordGlyphError as e:
             error = str(e)
         except Exception as e:
             error = repr(e)

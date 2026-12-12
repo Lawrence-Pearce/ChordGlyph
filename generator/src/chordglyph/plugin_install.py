@@ -5,7 +5,7 @@ right file depends on the player's version (from rockbox-info.txt):
 
 - a release such as "4.0" uses chord_player-<target>-rockbox-4.0.rock
 - a daily build "<sha>-<date>" uses chord_player-<target>-rockbox-<sha>.rock,
-  which only exists if it's the daily commit ChordBox was built against
+  which only exists if it's the daily commit ChordGlyph was built against
 
 Release asset names come from plugin/build.sh and .github/workflows/release.yml.
 """
@@ -22,7 +22,7 @@ from pathlib import Path
 
 from .devices import Device, device_at
 
-GITHUB_REPO = "Lawrence-Pearce/ChordBox"
+GITHUB_REPO = "Lawrence-Pearce/ChordGlyph"
 RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases/latest"
 API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 PLUGIN_NAME = "chord_player.rock"
@@ -55,7 +55,7 @@ def _ssl_context():
 
 
 def _get(url, accept="application/octet-stream"):
-    req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "ChordBox"})
+    req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "ChordGlyph"})
     with urllib.request.urlopen(req, timeout=30, context=_ssl_context()) as resp:
         return resp.read()
 
@@ -70,7 +70,7 @@ def choose_asset(release, device: Device):
     label = version_label(device.version)
     rock = assets.get(f"chord_player-{device.target}-rockbox-{label}.rock") if label else None
     zips = [a for name, a in assets.items()
-            if name.startswith(f"rockbox-{device.target}-chordbox-") and name.endswith(".zip")]
+            if name.startswith(f"rockbox-{device.target}-chordglyph-") and name.endswith(".zip")]
     return rock, (zips[0] if zips else None)
 
 
@@ -104,9 +104,9 @@ def install(mount) -> dict:
                 f"There's no ready-made plugin for Rockbox {device.version or '(unknown)'} "
                 f"on the {device.name}. Plugins only work on the Rockbox version they "
                 "were built for. Install the Rockbox build from this link, which already "
-                "includes ChordBox, or update to the latest Rockbox release.",
+                "includes ChordGlyph, or update to the latest Rockbox release.",
                 zip_asset["browser_download_url"])
-        raise InstallError(f"ChordBox doesn't have a build for the {device.name} yet.",
+        raise InstallError(f"ChordGlyph doesn't have a build for the {device.name} yet.",
                            RELEASES_URL)
 
     data = _get(rock["browser_download_url"])

@@ -9,7 +9,7 @@
  * Copyright (C) 2008-2009 Teruaki Kawashima
  * Copyright (C) 2026 Lawrence Pearce
  *
- * ChordBox chord player: shows beat-aligned .chord charts in time with
+ * ChordGlyph chord player: shows beat-aligned .chord charts in time with
  * the playing song. Derived from apps/plugins/lrcplayer.c.
  *
  * This program is free software; you can redistribute it and/or

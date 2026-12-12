@@ -1,4 +1,4 @@
-ChordBox
+ChordGlyph
 Copyright (C) 2026 Lawrence Pearce
 
 plugin/chord_player.c is derived from the Rockbox lrcplayer plugin,
@@ -9,7 +9,7 @@ under the terms of the GNU General Public License as published by the Free
 Software Foundation; either version 2 of the License, or (at your option)
 any later version. The full text of version 2 follows.
 
-Bundled fonts (generator/src/chordbox/web/static/fonts/) are under the
+Bundled fonts (generator/src/chordglyph/web/static/fonts/) are under the
 SIL Open Font License 1.1; see the OFL files next to them.
 
 -------------------------------------------------------------------------------

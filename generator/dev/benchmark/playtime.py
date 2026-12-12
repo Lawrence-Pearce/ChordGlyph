@@ -2,9 +2,9 @@
 """Add each song's play time to a timing CSV, keep a running total of hours
 processed, and build an Excel chart of total hours vs time elapsed.
 
-Usage:  chordbox-cli MUSIC --log timing.csv, then
+Usage:  chordglyph-cli MUSIC --log timing.csv, then
         python playtime.py timing.csv [output_stem]
-Needs:  pip install mutagen openpyxl   (dev-only, not a ChordBox dependency)
+Needs:  pip install mutagen openpyxl   (dev-only, not a ChordGlyph dependency)
 Writes: <stem>.csv and <stem>.xlsx  (default stem: <input>_playtime)
 """
 import csv

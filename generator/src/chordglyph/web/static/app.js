@@ -1,4 +1,4 @@
-// ChordBox page logic. Talks to the local server (server.py) with the
+// ChordGlyph page logic. Talks to the local server (server.py) with the
 // one-time token from the address bar.
 "use strict";
 
@@ -9,7 +9,7 @@ const root = document.documentElement;
 // ---------- server calls ----------
 
 async function api(path, body) {
-  const options = { headers: { "X-ChordBox-Token": TOKEN } };
+  const options = { headers: { "X-ChordGlyph-Token": TOKEN } };
   if (body !== undefined) {
     options.method = "POST";
     options.headers["Content-Type"] = "application/json";
@@ -41,7 +41,7 @@ toggle.addEventListener("click", () => {
 
 // ---------- remembered settings ----------
 
-const SETTINGS_KEY = "chordbox-settings";
+const SETTINGS_KEY = "chordglyph-settings";
 const form = {
   folder: $("folder"),
   get(name) { return document.querySelector(`[name="${name}"]`); },
@@ -301,7 +301,7 @@ function handle(event) {
       }
       break;
     case "fatal":
-      showError("ChordBox stopped: " + event.error);
+      showError("ChordGlyph stopped: " + event.error);
       break;
     case "done": {
       setRunning(false);
@@ -396,7 +396,7 @@ document.getElementById("options-title").closest("section")
     listen();
   } catch (err) {
     showError(TOKEN
-      ? "Can't reach ChordBox. Is its window still open?"
-      : "Open ChordBox from its shortcut (this address is missing its key).");
+      ? "Can't reach ChordGlyph. Is its window still open?"
+      : "Open ChordGlyph from its shortcut (this address is missing its key).");
   }
 })();

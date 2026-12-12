@@ -1,5 +1,5 @@
 #!/bin/sh
-# Add the ChordBox chord_player plugin to a Rockbox source tree.
+# Add the ChordGlyph chord_player plugin to a Rockbox source tree.
 #
 #   plugin/integrate.sh /path/to/rockbox
 #

@@ -1,6 +1,6 @@
 import pytest
 
-from chordbox.config import parse_args
+from chordglyph.config import parse_args
 
 
 def test_defaults(tmp_path):

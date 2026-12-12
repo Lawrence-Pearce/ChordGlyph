@@ -2,8 +2,8 @@ import json
 import os
 import pickle
 
-from chordbox import pipeline
-from chordbox.audio import is_audio_file
+from chordglyph import pipeline
+from chordglyph.audio import is_audio_file
 
 from .conftest import make_data
 

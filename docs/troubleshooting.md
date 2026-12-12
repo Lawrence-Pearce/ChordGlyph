@@ -13,14 +13,14 @@ everything it already downloaded.
 You ran the installer from inside the zip. Unzip the whole download first,
 then run the installer from the unzipped folder.
 
-## The ChordBox window
+## The ChordGlyph window
 
 **The browser doesn't open**
 The text window shows an address starting with `http://127.0.0.1:`. Copy
 it into your browser.
 
-**"Can't reach ChordBox. Is its window still open?"**
-The text window was closed. Open ChordBox again from its shortcut.
+**"Can't reach ChordGlyph. Is its window still open?"**
+The text window was closed. Open ChordGlyph again from its shortcut.
 
 **"Choose folder…" does nothing**
 On some Linux setups the folder picker can't open. Paste the folder's
@@ -48,7 +48,7 @@ needed). You can also fix lines by hand: the `.chord` file is plain text
 ([format](chord-format.md)).
 
 **Lines are split in the wrong places in songs that change time signature**
-ChordBox works out one time signature per song (the most common one), so
+ChordGlyph works out one time signature per song (the most common one), so
 songs in 7/8 for a verse, or that change halfway, get some lines cut in
 odd places.
 
@@ -75,5 +75,5 @@ install the matching plugin again.
 Use **Time Offset** in the plugin's menu to shift it.
 
 **Still stuck?**
-[Open an issue](https://github.com/Lawrence-Pearce/ChordBox/issues) with your
+[Open an issue](https://github.com/Lawrence-Pearce/ChordGlyph/issues) with your
 player model, Rockbox version, and what you expected to happen.

@@ -1,6 +1,6 @@
 # Example: whatdoyousee
 
-The chart ChordBox made for **whatdoyousee** by prodBigMike! and GlitchCat,
+The chart ChordGlyph made for **whatdoyousee** by prodBigMike! and GlitchCat,
 with the app's default settings (short names, 2 cells per beat, so each
 line is half a bar at about 130 bpm).
 
@@ -9,7 +9,7 @@ flats as sharps), Gm7 and A augmented (`Aa`), whose pull back to Dm7 is
 what gives the track its lift.
 
 The song itself isn't included. Download it free from NCS, put it next to
-this file, and point ChordBox at this folder to make the chart yourself
+this file, and point ChordGlyph at this folder to make the chart yourself
 (after moving this one into a `Chords` folder, or ticking *Redo songs that
 already have a chart*).
 

@@ -1,7 +1,7 @@
 [project]
-name = "chordbox"
+name = "chordglyph"
 version = "0.1.0"
-description = "Write beat-aligned .chord charts for your music, for the ChordBox Rockbox plugin."
+description = "Write beat-aligned .chord charts for your music, for the ChordGlyph Rockbox plugin."
 readme = "README.md"
 license = "GPL-2.0-or-later"
 authors = [{ name = "Lawrence Pearce" }]
@@ -16,6 +16,8 @@ dependencies = [
     # dependencies from its Linux wheel, so spell these out.
     "tensorflow-intel==2.15.1; sys_platform == 'win32'",
     "tensorflow-io-gcs-filesystem==0.31.0; sys_platform == 'win32'",
+    # 0.31.0 has no Apple Silicon wheels; keep 0.37.1 everywhere else
+    "tensorflow-io-gcs-filesystem>=0.37.1; sys_platform != 'win32'",
     "beat-this==1.1.0",
     "torch>=2.4",
     "torchaudio>=2.4",
@@ -33,11 +35,11 @@ cpu = ["torch>=2.4", "torchaudio>=2.4"]
 gpu = ["torch>=2.4", "torchaudio>=2.4"]
 
 [project.scripts]
-chordbox = "chordbox.__main__:main"
-chordbox-cli = "chordbox.cli:main"
+chordglyph = "chordglyph.__main__:main"
+chordglyph-cli = "chordglyph.cli:main"
 
 [project.urls]
-Homepage = "https://lawrencepearce.au/projects/chordbox/"
+Homepage = "https://lawrencepearce.au/projects/chordglyph/"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8"]
@@ -47,7 +49,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/chordbox"]
+packages = ["src/chordglyph"]
 
 [tool.uv]
 conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]

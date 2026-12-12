@@ -1,11 +1,11 @@
-# ChordBox installer for Windows. Run "Install ChordBox (Windows).bat".
-# Installs into your user folder (%LOCALAPPDATA%\ChordBox). No admin needed.
+# ChordGlyph installer for Windows. Run "Install ChordGlyph (Windows).bat".
+# Installs into your user folder (%LOCALAPPDATA%\ChordGlyph). No admin needed.
 param([switch]$Gpu)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Dest = Join-Path $env:LOCALAPPDATA 'ChordBox'
+$Dest = Join-Path $env:LOCALAPPDATA 'ChordGlyph'
 $Extra = if ($Gpu) { 'gpu' } else { 'cpu' }
 
 function Say($text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
@@ -19,7 +19,7 @@ if (-not (Test-Path (Join-Path $Here 'app'))) {
 }
 
 Write-Host @"
-ChordBox installer
+ChordGlyph installer
 ------------------
 This downloads about 1.3 GB (the music-listening models and the bits they
 need). On a normal connection that takes 5 to 20 minutes.
@@ -40,7 +40,7 @@ if (-not $uv) {
 }
 
 # 2. Copy the app and install its libraries
-Say 'Copying ChordBox'
+Say 'Copying ChordGlyph'
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
 $app = Join-Path $Dest 'app'
 if (Test-Path $app) { Remove-Item -Recurse -Force $app }
@@ -52,23 +52,23 @@ Say 'Downloading libraries (this is the long bit)'
 if ($LASTEXITCODE -ne 0) { Fail 'downloading libraries failed. Check your connection and run the installer again.' }
 
 Say 'Downloading the models'
-& $uv run --no-sync chordbox-cli --download-models
+& $uv run --no-sync chordglyph-cli --download-models
 if ($LASTEXITCODE -ne 0) { Fail "the models didn't download." }
 
 # 3. Launcher and shortcuts
-$launcher = Join-Path $Dest 'ChordBox.bat'
+$launcher = Join-Path $Dest 'ChordGlyph.bat'
 @"
 @echo off
-title ChordBox
+title ChordGlyph
 cd /d "$app"
-"$uv" run --no-sync chordbox
+"$uv" run --no-sync chordglyph
 if errorlevel 1 pause
 "@ | Set-Content -Encoding ASCII $launcher
 
 $shell = New-Object -ComObject WScript.Shell
 $links = @(
-    (Join-Path ([Environment]::GetFolderPath('Desktop')) 'ChordBox.lnk'),
-    (Join-Path ([Environment]::GetFolderPath('Programs')) 'ChordBox.lnk')
+    (Join-Path ([Environment]::GetFolderPath('Desktop')) 'ChordGlyph.lnk'),
+    (Join-Path ([Environment]::GetFolderPath('Programs')) 'ChordGlyph.lnk')
 )
 foreach ($path in $links) {
     $link = $shell.CreateShortcut($path)
@@ -78,17 +78,17 @@ foreach ($path in $links) {
     $link.Save()
 }
 
-$uninstall = Join-Path $Dest 'Uninstall ChordBox.bat'
+$uninstall = Join-Path $Dest 'Uninstall ChordGlyph.bat'
 @"
 @echo off
-rem Removes ChordBox. Your music and the charts it made are left alone.
+rem Removes ChordGlyph. Your music and the charts it made are left alone.
 del "$($links[0])" "$($links[1])" 2>nul
 cd /d "%TEMP%"
 rmdir /s /q "$Dest"
-echo ChordBox has been removed.
+echo ChordGlyph has been removed.
 pause
 "@ | Set-Content -Encoding ASCII $uninstall
 
 Say 'All done!'
-Write-Host 'Open ChordBox from your Desktop or the Start menu.'
+Write-Host 'Open ChordGlyph from your Desktop or the Start menu.'
 Write-Host "To remove it later, run: $uninstall"
