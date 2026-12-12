@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# Editors / local tool settings
+.idea/
+.vscode/
+.claude/settings.local.json
+
+# Audio: never commit music (copyright + size)
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.aac
+*.ogg
+*.opus
+*.aiff
+*.aif
+*.wma
+!examples/**/*.ogg
+
+# Generator output and caches
+.chord/
+*.pkl
+*.prof
+timing_*.csv
+*.xlsx
+
+# Rockbox build output
+*.rock
+*.zip
+rockbox/
