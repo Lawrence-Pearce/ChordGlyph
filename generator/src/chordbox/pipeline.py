@@ -77,19 +77,24 @@ def infer(signal, sr):
     }
 
 
-def extract_chords(raw_chords):
+def extract_chords(raw_chords, cfg=None):
     """
     Filter and relabel the cached chord segments for output.
 
     Return (start, end, label, confidence) tuples. Labels stay in Harte
     notation (e.g. 'C:maj') at compact level 0, otherwise they are shortened (Cm).
+
+    The formatting functions take an optional `cfg`; without one they use the
+    run's CONFIG. The GUI's layout preview passes its own, so it never
+    touches a run that's in progress.
     """
+    cfg = cfg or CONFIG
     segments = []
     for start, end, value, confidence in raw_chords:
-        if confidence is not None and confidence < CONFIG.confidence_threshold:
+        if confidence is not None and confidence < cfg.confidence_threshold:
             continue
-        if CONFIG.compact_level != 0:
-            value = compact_chord(value)
+        if cfg.compact_level != 0:
+            value = compact_chord(value, cfg)
         segments.append((start, end, value, confidence))
 
     return segments
@@ -101,21 +106,24 @@ def get_median_difference_beats(beats):
     differences = np.diff(beats)
     return np.median(differences)
 
-def compact_chord(harte):
+def compact_chord(harte, cfg=None):
     """Compact harte notation"""
+    cfg = cfg or CONFIG
+    quality_names = quality_map(cfg.compact_level)
     if harte in ("N", "X"):
         return harte
     root, _, rest = harte.partition(":")
     quality, slash, bass = rest.partition("/")
 
-    if CONFIG.compact_level == 2: # delete everything after /
-        return root + QUALITY.get(quality, quality)
+    if cfg.compact_level == 2: # delete everything after /
+        return root + quality_names.get(quality, quality)
 
-    return root + QUALITY.get(quality, quality) + (slash + bass)
+    return root + quality_names.get(quality, quality) + (slash + bass)
 
 
-def format_chords(data):
+def format_chords(data, cfg=None):
     """Turn cached inference results into the text of a .chord file."""
+    cfg = cfg or CONFIG
     beats = np.asarray(data["beats"], dtype=np.float64)
     downbeats = np.asarray(data["downbeats"], dtype=np.float64)
 
@@ -124,14 +132,14 @@ def format_chords(data):
 
     _, beats_per_bar = get_time_sig(beats, downbeats)
 
-    if CONFIG.subdivisions > 1:
+    if cfg.subdivisions > 1:
     # High division will give better accuracy at the cost of wasted space
         idx = np.arange(len(beats))
-        idx_fine = np.linspace(0, len(beats) - 1, (len(beats) - 1) * CONFIG.subdivisions + 1)
+        idx_fine = np.linspace(0, len(beats) - 1, (len(beats) - 1) * cfg.subdivisions + 1)
 
         beats =  np.interp(idx_fine, idx, beats)
 
-    return make_chord_cells(data["chords"], beats, beats_per_bar)
+    return make_chord_cells(data["chords"], beats, beats_per_bar, cfg)
 
 
 def format_time(seconds):
@@ -143,9 +151,9 @@ def format_time(seconds):
     return f"{minutes:02d}:{secs:05.2f}"
 
 
-def chords_to_beats(raw_chords, beat_length):
+def chords_to_beats(raw_chords, beat_length, cfg=None):
     """Yield (time, label) for every beat: the chord, then "%" while it holds."""
-    for start, end, chord, _confidence in extract_chords(raw_chords):
+    for start, end, chord, _confidence in extract_chords(raw_chords, cfg):
         beats_spanned = max(1, int((end - start) // beat_length))
         yield start, chord
         for i in range(1, beats_spanned):
@@ -163,19 +171,20 @@ def replace_filler(cells, beats_per_bar):
     return cells
 
 
-def make_chord_cells(raw_chords, beats, beats_per_bar):
+def make_chord_cells(raw_chords, beats, beats_per_bar, cfg=None):
     """call chord extract and place chords into cells"""
+    cfg = cfg or CONFIG
     chords_content = ""
     beat_length = get_median_difference_beats(beats)
     if not beat_length > 0:
         raise ChordBoxError("couldn't work out the beat length")
-    cells = list(chords_to_beats(raw_chords, beat_length))
+    cells = list(chords_to_beats(raw_chords, beat_length, cfg))
     if not cells:
         raise ChordBoxError("no chords found (try a lower --confidence-threshold)")
 
     cell_width = max(len(label) for _, label in cells)
 
-    if CONFIG.repeat_chord_names:
+    if cfg.repeat_chord_names:
         cells = replace_filler(cells, beats_per_bar)
 
     for i in range(0, len(cells), beats_per_bar):
@@ -385,26 +394,31 @@ def safe_process(file_path):
         return file_path, repr(e)
 
 # Init functions
+QUALITY_SHORT = {
+    "maj": "", "min": "m", "aug": "a", "dim": "d",
+    "sus2": "sus2", "sus4": "sus4",
+    "maj6": "6", "min6": "m6",
+    "7": "7", "maj7": "M7", "min7": "m7",
+    "dim7": "d7", "hdim7": "m7b5", "minmaj7": "mM7",
+}
+QUALITY_LONG = {
+    "maj": "", "min": "m", "aug": "aug", "dim": "dim",
+    "sus2": "sus2", "sus4": "sus4",
+    "maj6": "6", "min6": "m6",
+    "7": "7", "maj7": "maj7", "min7": "m7",
+    "dim7": "dim7", "hdim7": "m7b5", "minmaj7": "mMaj7",
+}
+
+
+def quality_map(compact_level):
+    """Harte quality -> short name, for compact level 2 (terse) or 1."""
+    return QUALITY_SHORT if compact_level == 2 else QUALITY_LONG
+
+
 def misc_init(cfg: Config):
     global QUALITY, CONFIG
     CONFIG = cfg
-
-    if CONFIG.compact_level == 2:
-        QUALITY = {
-            "maj": "", "min": "m", "aug": "a", "dim": "d",
-            "sus2": "sus2", "sus4": "sus4",
-            "maj6": "6", "min6": "m6",
-            "7": "7", "maj7": "M7", "min7": "m7",
-            "dim7": "d7", "hdim7": "m7b5", "minmaj7": "mM7",
-        }
-    else:
-        QUALITY = {
-            "maj": "", "min": "m", "aug": "aug", "dim": "dim",
-            "sus2": "sus2", "sus4": "sus4",
-            "maj6": "6", "min6": "m6",
-            "7": "7", "maj7": "maj7", "min7": "m7",
-            "dim7": "dim7", "hdim7": "m7b5", "minmaj7": "mMaj7",
-        }
+    QUALITY = quality_map(cfg.compact_level)
 
 
 def _torch_threads():

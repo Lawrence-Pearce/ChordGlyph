@@ -100,3 +100,12 @@ def test_replace_filler():
 
 def test_long_songs_keep_counting_minutes():
     assert pipeline.format_time(72 * 60 + 5.1) == "72:05.10"
+
+
+def test_explicit_config_leaves_the_run_config_alone(configure, data):
+    from dataclasses import replace
+    run_cfg = configure(compact_level=2, subdivisions=1)
+    preview = pipeline.format_chords(data, replace(run_cfg, compact_level=0))
+    assert "C:maj" in preview
+    assert pipeline.CONFIG is run_cfg
+    assert "C:maj" not in pipeline.format_chords(data)

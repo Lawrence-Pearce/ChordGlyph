@@ -92,7 +92,9 @@ def candidate_mounts():
         except OSError:
             continue
         for entry in entries:
-            if entry.is_dir() and entry.path not in seen:
+            # only real mounts: a plain folder holding a copied .rockbox
+            # (a backup, or an unmounted mount point) isn't a player
+            if entry.path not in seen and entry.is_dir() and os.path.ismount(entry.path):
                 seen.add(entry.path)
                 yield entry.path
 

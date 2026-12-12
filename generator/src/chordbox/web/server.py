@@ -47,6 +47,26 @@ GUI_OPTIONS = {
 }
 DEFAULTS = {f.name: f.default for f in fields(Config) if f.name in GUI_OPTIONS}
 
+# Two bars of 4/4 at 120 bpm for the layout preview. The last chord is a
+# quick passing chord the model is unsure of, so the confidence setting
+# visibly drops it.
+LAYOUT_SAMPLE = {
+    "beats": [i * 0.5 for i in range(9)],
+    "downbeats": [0.0, 2.0, 4.0],
+    "chords": [
+        [0.0, 1.0, "C:maj", 0.9],
+        [1.0, 2.0, "A:min7", 0.8],
+        [2.0, 3.5, "F:maj7/3", 0.85],
+        [3.5, 4.0, "G:7/5", 0.35],
+    ],
+}
+LAYOUT_SOURCE = [
+    {"bar": 1, "chord": "C:maj", "beats": "2 beats"},
+    {"bar": 1, "chord": "A:min7", "beats": "2 beats"},
+    {"bar": 2, "chord": "F:maj7/3", "beats": "3 beats"},
+    {"bar": 2, "chord": "G:7/5", "beats": "1 beat, model unsure"},
+]
+
 
 class Job:
     """The one run that can be going at a time, and the events it produced."""
@@ -120,9 +140,9 @@ def pick_folder(initial=None):
     return out.stdout.strip() or None
 
 
-def build_config(body):
+def build_config(body, need_folder=True):
     folder = str(body.get("folder", "")).strip()
-    if not folder or not os.path.isdir(folder):
+    if need_folder and (not folder or not os.path.isdir(folder)):
         raise ValueError("That folder doesn't exist.")
     options = {}
     for name, kind in GUI_OPTIONS.items():
@@ -212,6 +232,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._events()
         if url.path == "/api/preview":
             return self._preview(query.get("path", [""])[0])
+        if url.path == "/api/layout":
+            return self._layout(query)
         return self._send(HTTPStatus.NOT_FOUND)
 
     def do_POST(self):
@@ -274,6 +296,25 @@ class Handler(BaseHTTPRequestHandler):
         with open(real, encoding="utf-8", errors="replace") as f:
             lines = [next(f, "") for _ in range(PREVIEW_LINES)]
         self._json({"lines": [line.rstrip("\n") for line in lines if line]})
+
+    def _layout(self, query):
+        """The sample chords laid out with the given settings, by the real
+        formatter, so the preview always matches what a run will write."""
+        body = {}
+        for name, kind in GUI_OPTIONS.items():
+            if name in query:
+                value = query[name][0]
+                body[name] = value in ("1", "true") if kind is bool else value
+        try:
+            cfg = build_config(body, need_folder=False)
+            lines = pipeline.format_chords(LAYOUT_SAMPLE, cfg).splitlines()
+        except pipeline.ChordBoxError as e:
+            lines, error = [], str(e)
+        except (ValueError, TypeError) as e:
+            return self._json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+        else:
+            error = None
+        self._json({"source": LAYOUT_SOURCE, "lines": lines, "error": error})
 
     def _events(self):
         """Server-Sent Events: replay this run so far, then stream new events."""

@@ -63,6 +63,12 @@
              autocomplete="off" placeholder="Choose a folder, or paste its location">
       <button id="pick" class="button button-dark" type="button">Choose folder&hellip;</button>
     </div>
+    <p id="slow-warning" class="folder-warning" role="note" hidden>
+      This folder is on your player. That works, but old players read songs
+      slowly, so charting can take a lot longer than from your computer.
+      If you have the same music on this computer, chart that copy instead
+      and copy the <span class="typed">Chords</span> folders across.
+    </p>
     <p class="folder-note">
       Charts go into a <span class="typed">Chords</span> folder next to each song.
       Songs that already have a chart are skipped, so you can stop and carry on later.
@@ -108,6 +114,14 @@
         <input type="number" name="jobs" min="1" value="1" class="small-input">
         <span class="choice-help">Uses more memory. 1 is right for most computers.</span></label>
     </details>
+
+    <div class="layout-preview">
+      <h3 class="preview-title">What a chart will look like</h3>
+      <p class="preview-label">For these chords (two bars of 4/4):</p>
+      <dl id="layout-source" class="layout-source"></dl>
+      <p class="preview-label">your player will show:</p>
+      <pre id="layout-lines" class="layout-lines" aria-live="polite"></pre>
+    </div>
   </section>
 
   <!-- 3: run -->

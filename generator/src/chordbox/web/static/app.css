@@ -392,6 +392,61 @@ a:hover {
   margin-top: 14px;
 }
 
+/* Warning on the music card: an ink slip, so it stands out on turquoise */
+.folder-warning {
+  max-width: 640px;
+  padding: 14px 18px;
+  background: var(--ink-fixed);
+  color: var(--cream-fixed);
+  font-size: 16px;
+}
+
+/* Layout preview: a cream paper slip on the layout card */
+.layout-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px clamp(16px, 3vw, 24px);
+  background: var(--cream-fixed);
+  color: var(--ink-fixed);
+}
+.preview-title {
+  margin: 0 0 4px;
+  font-family: var(--font-heading);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+.preview-label {
+  font-size: 15px;
+}
+.layout-source {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 18px;
+  margin: 0 0 6px;
+  font-family: var(--font-doc);
+  font-size: 13px;
+}
+.layout-source dt {
+  color: color-mix(in srgb, var(--ink-fixed) 65%, transparent);
+}
+.layout-source dd {
+  margin: 0;
+}
+.layout-lines {
+  margin: 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  background: var(--ink-fixed);
+  color: var(--cream-fixed);
+  font-family: var(--font-doc);
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre;
+}
+
 /* ===== Detected players: one row each, led by a tilted bar ===== */
 .players,
 #plugin-players {

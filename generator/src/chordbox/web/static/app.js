@@ -119,18 +119,35 @@ function playerRow(device, button) {
     button);
 }
 
+let knownDevices = [];
+
+// Charting straight off an old iPod's disk is slow: say so when the
+// chosen folder is on a plugged-in player
+function checkSlowFolder() {
+  const folder = form.folder.value.trim();
+  const sep = /[\\/]$/;
+  const onPlayer = folder && knownDevices.some((d) => {
+    const mount = d.mount.replace(sep, "");
+    return folder === mount || folder.startsWith(mount + "/") || folder.startsWith(mount + "\\");
+  });
+  $("slow-warning").hidden = !onPlayer;
+}
+form.folder.addEventListener("input", checkSlowFolder);
+
 function renderPlayers(devices) {
+  knownDevices = devices;
   const music = $("players");
   const plugin = $("plugin-players");
   music.replaceChildren();
   plugin.replaceChildren();
   music.hidden = devices.length === 0;
   $("no-players").hidden = devices.length > 0;
+  checkSlowFolder();
 
   for (const device of devices) {
     music.append(playerRow(device, el("button", {
       class: "button button-dark", type: "button",
-      onclick: () => { form.folder.value = device.mount; saveOptions(); },
+      onclick: () => { form.folder.value = device.mount; saveOptions(); checkSlowFolder(); },
     }, "Use the music on it")));
 
     plugin.append(playerRow(device, el("button", {
@@ -185,6 +202,7 @@ $("pick").addEventListener("click", async () => {
     if (folder) {
       form.folder.value = folder;
       saveOptions();
+      checkSlowFolder();
     }
   } catch (err) {
     showError(err.message);
@@ -333,11 +351,42 @@ $("stop").addEventListener("click", async () => {
 
 $("rescan").addEventListener("click", rescan);
 
+// ---------- layout preview ----------
+
+// The server lays out a fixed two-bar sample with the real formatter, so
+// this always matches what a run will write.
+let layoutTimer = null;
+function queueLayout() {
+  clearTimeout(layoutTimer);
+  layoutTimer = setTimeout(updateLayout, 120);
+}
+
+async function updateLayout() {
+  const { folder, ...options } = readOptions();
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(options)) query.set(key, String(value));
+  try {
+    const { source, lines, error } = await api("/api/layout?" + query);
+    const list = $("layout-source");
+    list.replaceChildren();
+    for (const bar of [1, 2]) {
+      const chords = source.filter((c) => c.bar === bar)
+        .map((c) => `${c.chord} (${c.beats})`).join(", ");
+      list.append(el("dt", {}, "Bar " + bar), el("dd", {}, chords));
+    }
+    $("layout-lines").textContent = error ? "(" + error + ")" : lines.join("\n");
+  } catch (e) { /* preview is a nicety */ }
+}
+
+document.getElementById("options-title").closest("section")
+  .addEventListener("input", queueLayout);
+
 // ---------- start up ----------
 
 (async function init() {
   loadOptions();
   showConfidence();
+  updateLayout();
   try {
     const state = await api("/api/state");
     $("version").textContent = "v" + state.version;
