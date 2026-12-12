@@ -4,7 +4,7 @@
 
 ChordBox listens to your music on your computer and writes a chord chart for
 every song. A small plugin on your Rockbox player then scrolls the chart in
-time with the song, a bar per line, like a real chord sheet.
+time with the song, beat by beat, like a real chord sheet.
 
 ```
 [00:15.60] Dm7 | %  | %  | %
