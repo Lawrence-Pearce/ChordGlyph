@@ -1,5 +1,18 @@
-import beat_detector
-import config
+"""Command-line entry point: ``chordbox-cli <music folder> [options]``."""
 
-if __name__ == '__main__':
-    beat_detector.run(config.parse_args())
+import multiprocessing
+
+
+def main(argv=None):
+    multiprocessing.freeze_support()
+    from . import pipeline
+    from .config import parse_args
+
+    try:
+        pipeline.run(parse_args(argv))
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
+
+
+if __name__ == "__main__":
+    main()

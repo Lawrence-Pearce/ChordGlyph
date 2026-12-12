@@ -21,54 +21,86 @@ class Progress:
     The ETA is the average time per finished job so far times the jobs left.
     Wall-clock based, so with a worker pool it reflects the pool's throughput.
     When the stream is not a terminal (e.g. redirected to a log), each update
-    is printed as its own plain line instead.
+    is printed as its own plain line instead. With no stream at all (a GUI
+    launched without a console) nothing is printed.
+
+    `listener`, if given, is called with a dict for every event, so the GUI
+    can follow the same run: {"type": "start" | "file" | "message" | "done", ...}.
     """
 
-    def __init__(self, total, stream=None, draw_now=True):
+    def __init__(self, total, stream=None, draw_now=True, listener=None):
         self.total = total
         self.stream = stream if stream is not None else sys.stderr
-        self.inline = self.stream.isatty()
+        self.listener = listener
+        try:
+            self.inline = bool(self.stream) and self.stream.isatty()
+        except (AttributeError, ValueError):
+            self.inline = False
         self.done = 0
         self.failed = 0
         self.last_name = ""
         self.start = time.perf_counter()
         self._line_open = False     # an unfinished inline line is on screen
+        self._emit({"type": "start", "total": total})
         if draw_now:                # off when others may still print (pool startup)
             self._draw()
 
-    def update(self, name, error=""):
-        """Record one finished job; report `error` above the bar if it failed."""
+    def update(self, name, error="", output=None):
+        """Record one finished job; report `error` above the bar if it failed.
+        `output` (the file written) is passed on to the listener only."""
         self.done += 1
         self.last_name = name
         if error:
             self.failed += 1
-            self.message(f"Failed: {name}: {error}", redraw=False)
+            self._print(f"Failed: {name}: {error}")
+        elapsed = time.perf_counter() - self.start
+        self._emit({
+            "type": "file", "name": name, "error": error, "output": output,
+            "done": self.done, "failed": self.failed, "total": self.total,
+            "elapsed": elapsed, "eta": self._eta_seconds(elapsed),
+        })
         self._draw()
 
     def message(self, text, redraw=True):
         """Print text on its own line without mangling the bar."""
-        self._clear()
-        print(text, file=self.stream, flush=True)
+        self._print(text)
+        self._emit({"type": "message", "text": text})
         if redraw:
             self._draw()
 
-    def close(self):
+    def close(self, stopped=False):
         """Finish the line and print a summary."""
-        self._clear()
-        elapsed = format_duration(time.perf_counter() - self.start)
-        summary = f"Done {self.done} file{'s' if self.done != 1 else ''} in {elapsed}"
+        elapsed = time.perf_counter() - self.start
+        summary = f"Done {self.done} file{'s' if self.done != 1 else ''} in {format_duration(elapsed)}"
         if self.failed:
             summary += f", {self.failed} failed"
-        print(summary, file=self.stream, flush=True)
+        if stopped:
+            summary = "Stopped. " + summary
+        self._print(summary)
+        self._emit({"type": "done", "done": self.done, "failed": self.failed,
+                    "total": self.total, "elapsed": elapsed, "stopped": stopped})
 
     # internals
 
+    def _emit(self, event):
+        if self.listener is not None:
+            self.listener(event)
+
+    def _print(self, text):
+        if not self.stream:
+            return
+        self._clear()
+        print(text, file=self.stream, flush=True)
+
+    def _eta_seconds(self, elapsed):
+        if not self.done:
+            return None
+        return elapsed / self.done * (self.total - self.done)
+
     def _line(self):
         elapsed = time.perf_counter() - self.start
-        if self.done:
-            eta = format_duration(elapsed / self.done * (self.total - self.done))
-        else:
-            eta = "--:--"
+        eta_s = self._eta_seconds(elapsed)
+        eta = "--:--" if eta_s is None else format_duration(eta_s)
         width = len(str(self.total))
         percent = 100 * self.done / self.total if self.total else 100.0
         head = (f"[{self.done:>{width}}/{self.total}] {percent:5.1f}%  "
@@ -76,6 +108,8 @@ class Progress:
         return head, self.last_name
 
     def _draw(self):
+        if not self.stream:
+            return
         head, name = self._line()
         if not self.inline:
             if self.done:               # no "0 done" line in logs

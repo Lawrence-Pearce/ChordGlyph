@@ -2,8 +2,9 @@
 """Add each song's play time to a timing CSV, keep a running total of hours
 processed, and build an Excel chart of total hours vs time elapsed.
 
-Usage:  python add_playtime.py [input.csv] [output_stem]
-Needs:  pip install mutagen openpyxl
+Usage:  chordbox-cli MUSIC --log timing.csv, then
+        python playtime.py timing.csv [output_stem]
+Needs:  pip install mutagen openpyxl   (dev-only, not a ChordBox dependency)
 Writes: <stem>.csv and <stem>.xlsx  (default stem: <input>_playtime)
 """
 import csv
@@ -45,7 +46,7 @@ def to_num(v):
 
 
 def main():
-    src = Path(sys.argv[1] if len(sys.argv) > 1 else "timing_0w.csv")
+    src = Path(sys.argv[1] if len(sys.argv) > 1 else "timing.csv")
     stem = Path(sys.argv[2]) if len(sys.argv) > 2 else src.with_name(f"{src.stem}_playtime")
 
     with src.open(newline="", encoding="utf-8") as f:

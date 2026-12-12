@@ -38,3 +38,5 @@ timing_*.csv
 *.rock
 *.zip
 rockbox/
+.rockbox-src/
+dist/

@@ -1,34 +1,52 @@
+"""Find audio files, run the chord and beat models, and write .chord files.
+
+Model output is cached as JSON next to each song (in ``cache_folder``), so
+the chart layout can be changed later with --reformat without re-running
+the models.
+"""
+
 from __future__ import annotations
+
+import csv
+import json
 import multiprocessing
 import os
 import sys
-import pickle
-from contextlib import contextmanager
+import time
 import warnings
-from typing import LiteralString
-import numpy as np
-import soundfile as sf
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING
-from progress import Progress
+
+import numpy as np
+
+from .audio import is_audio_file, load_mono
+from .progress import Progress
 
 if TYPE_CHECKING:                       # only the type checker sees these
     # heavy (torch / tensorflow): imported for real only in init_worker(),
     # so --reformat runs without loading either
+    import threading
+    from collections.abc import Callable
+
     from beat_this.inference import Audio2Beats
     from crema.models.chord import ChordModel
-    from config import Config
+
+    from .config import Config
 
 CHORD_MODEL: ChordModel | None = None
 BEAT_MODEL: Audio2Beats | None = None
 CONFIG: Config | None = None
 
-
-CANDIDATE_EXTENSIONS = {} # working sound file extensions. TODO: m4a support
 QUALITY = {} # harte notation quality converter mapping
 
-CACHE_VERSION = 1   # bump if the layout of the cached dict changes
-CACHE_EXT = ".pkl"
+CACHE_VERSION = 2   # bump if the layout of the cached dict changes
+CACHE_EXT = ".json"
+LEGACY_CACHE_EXT = ".pkl"   # version 1 caches, read once and converted
+
+
+class ChordBoxError(Exception):
+    """A per-file problem worth showing to the user as-is."""
 
 
 # inference: raw model output only, no formatting, so it can be cached
@@ -37,10 +55,8 @@ def infer(signal, sr):
     """
     Run both models and return their raw output as a plain dict:
 
-        beats, downbeats: float64 arrays of seconds, straight from the beat model
-        chords: list of (start, end, harte_label, confidence), unfiltered
-
-    Only builtins and numpy arrays, so the pickle never depends on our classes.
+        beats, downbeats: lists of seconds, straight from the beat model
+        chords: list of [start, end, harte_label, confidence], unfiltered
     """
     beats, downbeats = BEAT_MODEL(signal, sr)
     annotation = CHORD_MODEL.predict(y=signal, sr=sr)
@@ -48,13 +64,13 @@ def infer(signal, sr):
     chords = []
     for obs in annotation.data:
         confidence = None if obs.confidence is None else float(obs.confidence)
-        chords.append((float(obs.time), float(obs.time + obs.duration),
-                       str(obs.value), confidence))
+        chords.append([float(obs.time), float(obs.time + obs.duration),
+                       str(obs.value), confidence])
 
     return {
         "version": CACHE_VERSION,
-        "beats": np.asarray(beats, dtype=np.float64),
-        "downbeats": np.asarray(downbeats, dtype=np.float64),
+        "beats": [float(b) for b in beats],
+        "downbeats": [float(b) for b in downbeats],
         "chords": chords,
         "meta": {"beat_checkpoint": CONFIG.beat_checkpoint, "dbn": CONFIG.dbn},
     }
@@ -78,7 +94,7 @@ def extract_chords(raw_chords):
     return segments
 
 
-# output formating functions
+# output formatting functions
 
 def get_median_difference_beats(beats):
     differences = np.diff(beats)
@@ -99,8 +115,11 @@ def compact_chord(harte):
 
 def format_chords(data):
     """Turn cached inference results into the text of a .chord file."""
-    beats = data["beats"]
-    downbeats = data["downbeats"]
+    beats = np.asarray(data["beats"], dtype=np.float64)
+    downbeats = np.asarray(data["downbeats"], dtype=np.float64)
+
+    if len(beats) < 2:
+        raise ChordBoxError("couldn't find a beat (too short, silent, or no rhythm)")
 
     _, beats_per_bar = get_time_sig(beats, downbeats)
 
@@ -115,7 +134,9 @@ def format_chords(data):
 
 
 def format_time(seconds):
-    """conver seconds to minutes:seconds. TODO: Hours?"""
+    """Seconds as mm:ss.xx, the lyric-file time tag format the plugin reads.
+    Minutes keep counting past 59 (e.g. 72:05.10). The plugin reads at most
+    two minute digits, so anything past 99:59 can't be shown."""
     minutes = int(seconds // 60)
     secs = seconds % 60
     return f"{minutes:02d}:{secs:05.2f}"
@@ -145,7 +166,11 @@ def make_chord_cells(raw_chords, beats, beats_per_bar):
     """call chord extract and place chords into cells"""
     chords_content = ""
     beat_length = get_median_difference_beats(beats)
+    if not beat_length > 0:
+        raise ChordBoxError("couldn't work out the beat length")
     cells = list(chords_to_beats(raw_chords, beat_length))
+    if not cells:
+        raise ChordBoxError("no chords found (try a lower --confidence-threshold)")
 
     cell_width = max(len(l) for _, l in cells)
 
@@ -166,25 +191,24 @@ def make_chord_cells(raw_chords, beats, beats_per_bar):
 
 def get_time_sig(beats, downbeats):
     """Calculates the overall beat. TODO: Make sliding window to deal with meter changes"""
+    if len(downbeats) < 2:
+        return np.array([], dtype=int), 4      # not enough bars to tell: assume 4/4
     db_idx = np.abs(beats[:, None] - downbeats[None, :]).argmin(axis=0)
     beats_per_bar = np.diff(db_idx)  # e.g. [4 4 4 4 3 4 4 ...]
 
-    time_sig_numerator = np.bincount(beats_per_bar).argmax()  # most common value
+    time_sig_numerator = int(np.bincount(beats_per_bar).argmax())  # most common value
+    if time_sig_numerator < 1:
+        time_sig_numerator = 4
     return beats_per_bar, time_sig_numerator
 
 
 
 # file handling
-def has_candidate_extension(file_path):
-    """Return True if the file's extension is one soundfile might support."""
-    _, extension = os.path.splitext(file_path)
-    return extension.lower() in CANDIDATE_EXTENSIONS
 
-
-def find_music_files(directory):
+def find_music_files(directory, report=None):
     """
     Walk `directory` and all of its subdirectories, and return a sorted list
-    of the paths of every file that soundfile is able to load.
+    of the paths of every supported audio file that still needs doing.
 
     Paths are built from the `directory` argument, so a relative directory
     gives relative paths and an absolute directory gives absolute paths.
@@ -192,11 +216,16 @@ def find_music_files(directory):
     music_file_paths = []
     skipped = 0
 
-    for current_folder, _subfolders, file_names in os.walk(directory):
+    for current_folder, subfolders, file_names in os.walk(directory):
+        # never descend into our own output/cache folders or Rockbox's
+        subfolders[:] = [d for d in subfolders
+                         if d not in (CONFIG.output_folder, CONFIG.cache_folder, ".rockbox")]
         for file_name in file_names:
+            if file_name.startswith("._"):          # macOS resource-fork junk
+                continue
             file_path = os.path.join(current_folder, file_name)
 
-            if not has_candidate_extension(file_path):
+            if not is_audio_file(file_path):
                 continue
             if not CONFIG.overwrite and Path(generate_chord_file_path(file_path)).exists():
                 skipped += 1
@@ -204,31 +233,44 @@ def find_music_files(directory):
             music_file_paths.append(file_path)
 
     if skipped:
-        print(f"Skipping {skipped} file{'s' if skipped != 1 else ''} with "
-              f"existing output (use --overwrite to redo)", file=sys.stderr)
+        (report or _stderr)(f"Skipping {skipped} file{'s' if skipped != 1 else ''} with "
+                            f"existing charts (use --overwrite to redo)")
     return sorted(music_file_paths)
 
 
-def generate_chord_file_path(music_file_path: LiteralString | str | bytes):
+def _stderr(text):
+    if sys.stderr:
+        print(text, file=sys.stderr, flush=True)
+
+
+def generate_chord_file_path(music_file_path):
     """Return .chord file path for given music file"""
 
-    filename, file_extension = os.path.splitext(music_file_path)
+    filename, _ext = os.path.splitext(music_file_path)
     file = Path(filename)
     file_name = f"{file.name}{CONFIG.output_ext}"
     return os.path.join(str(file.parent), CONFIG.output_folder, file_name)
 
 
-
-def generate_cache_path(music_file_path):
+def generate_cache_path(music_file_path, ext=CACHE_EXT):
     """Return the cached-inference path for given music file."""
     stem = Path(os.path.splitext(music_file_path)[0])
-    return os.path.join(str(stem.parent), CONFIG.cache_folder, stem.name + CACHE_EXT)
+    return os.path.join(str(stem.parent), CONFIG.cache_folder, stem.name + ext)
+
+
+def existing_cache(music_file_path):
+    """Path of this song's cache (current or legacy format), or None."""
+    for ext in (CACHE_EXT, LEGACY_CACHE_EXT):
+        path = generate_cache_path(music_file_path, ext)
+        if os.path.exists(path):
+            return path
+    return None
 
 
 def chord_path_from_cache(cache_path):
     """Return the .chord path that belongs to a cache file (audio not needed)."""
     cache = Path(cache_path)
-    song_dir = cache.parent.parent          # <song dir>/<cache_folder>/<stem>.pkl
+    song_dir = cache.parent.parent          # <song dir>/<cache_folder>/<stem>.json
     return os.path.join(str(song_dir), CONFIG.output_folder, cache.stem + CONFIG.output_ext)
 
 
@@ -240,40 +282,60 @@ def write_to_file(filepath, content):
 
 
 def save_cache(cache_path, data):
-    """Pickle data atomically: a crash never leaves a half-written cache."""
+    """Write the cache atomically: a crash never leaves a half-written file."""
     cache = Path(cache_path)
     cache.parent.mkdir(parents=True, exist_ok=True)
     tmp = cache.with_name(cache.name + ".tmp")
-    with open(tmp, "wb") as f:
-        pickle.dump(data, f, protocol=pickle.HIGHEST_PROTOCOL)
+    tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
     os.replace(tmp, cache)
 
 
 def load_cache(cache_path):
-    """Unpickle cached inference results. Only load caches this program wrote."""
-    with open(cache_path, "rb") as f:
-        data = pickle.load(f)
+    """Load cached inference results, converting a legacy pickle cache to JSON."""
+    if cache_path.endswith(LEGACY_CACHE_EXT):
+        return _migrate_legacy_cache(cache_path)
+    data = json.loads(Path(cache_path).read_text(encoding="utf-8"))
     if not isinstance(data, dict) or data.get("version") != CACHE_VERSION:
         raise ValueError(f"unsupported cache format in {cache_path}")
     return data
 
-# single process functions
 
+def _migrate_legacy_cache(pkl_path):
+    """Read a version 1 cache (pickle, from before the public release) and
+    save it as JSON next to it. Pickles can run code when loaded, so this is
+    only for caches you made yourself; delete .pkl files you didn't."""
+    import pickle
+
+    with open(pkl_path, "rb") as f:
+        old = pickle.load(f)  # noqa: S301 - see docstring
+    if not isinstance(old, dict) or old.get("version") != 1:
+        raise ValueError(f"unsupported cache format in {pkl_path}")
+    data = {
+        "version": CACHE_VERSION,
+        "beats": [float(b) for b in old["beats"]],
+        "downbeats": [float(b) for b in old["downbeats"]],
+        "chords": [[float(s), float(e), str(v), None if c is None else float(c)]
+                   for s, e, v, c in old["chords"]],
+        "meta": dict(old.get("meta", {})),
+    }
+    save_cache(pkl_path[: -len(LEGACY_CACHE_EXT)] + CACHE_EXT, data)
+    return data
+
+
+# single process functions
 
 def process_single_file(file_path):
     """Process single music file: infer (or reuse the cache), save output."""
-    cache_path = generate_cache_path(file_path)
+    cache_path = None if CONFIG.reinfer else existing_cache(file_path)
 
-    if not CONFIG.reinfer and os.path.exists(cache_path):
+    if cache_path is not None:
         data = load_cache(cache_path)
     else:
-        signal, sr = sf.read(file_path, dtype="float32")
-
-        if signal.ndim == 2: # mono needed for the inference models
-            signal = signal.mean(axis=1)
-
+        signal, sr = load_mono(file_path)
+        if len(signal) < sr * 2:
+            raise ChordBoxError("shorter than 2 seconds")
         data = infer(signal, sr)
-        save_cache(cache_path, data)
+        save_cache(generate_cache_path(file_path), data)
 
     write_to_file(generate_chord_file_path(file_path), format_chords(data))
 
@@ -284,18 +346,25 @@ def silence_fds():
     Send stdout and stderr to /dev/null at the OS level, so C libraries are
     muted too (e.g. mpg123's "Illegal Audio-MPEG-Header" notes). Python's
     warnings filters can't reach output written straight to fd 1 / fd 2.
+    Does nothing when there is no console to silence (GUI without a terminal).
     """
-    sys.stdout.flush()
-    sys.stderr.flush()
-    saved = [os.dup(1), os.dup(2)]
+    for stream in (sys.stdout, sys.stderr):
+        if stream:
+            stream.flush()
+    try:
+        saved = [os.dup(1), os.dup(2)]
+    except OSError:
+        yield
+        return
     devnull = os.open(os.devnull, os.O_WRONLY)
     try:
         os.dup2(devnull, 1)
         os.dup2(devnull, 2)
         yield
     finally:
-        sys.stdout.flush()
-        sys.stderr.flush()
+        for stream in (sys.stdout, sys.stderr):
+            if stream:
+                stream.flush()
         os.dup2(saved[0], 1)
         os.dup2(saved[1], 2)
         for fd in (*saved, devnull):
@@ -306,18 +375,17 @@ def safe_process(file_path):
     """Process one file; return (path, error) instead of raising.
     Below verbosity 2, anything printed while processing is hidden."""
     try:
-        if CONFIG.verbosity < 2:
-            with silence_fds():
-                process_single_file(file_path)
-        else:
+        with silence_fds() if CONFIG.verbosity < 2 else nullcontext():
             process_single_file(file_path)
         return file_path, ""
+    except ChordBoxError as e:
+        return file_path, str(e)
     except Exception as e:
         return file_path, repr(e)
 
-# Innit Functions
+# Init functions
 def misc_init(cfg: Config):
-    global CANDIDATE_EXTENSIONS, QUALITY, CONFIG
+    global QUALITY, CONFIG
     CONFIG = cfg
 
     if CONFIG.compact_level == 2:
@@ -337,13 +405,19 @@ def misc_init(cfg: Config):
             "dim7": "dim7", "hdim7": "m7b5", "minmaj7": "mMaj7",
         }
 
-    CANDIDATE_EXTENSIONS = {
-        ".wav", ".flac", ".ogg", ".oga", ".opus", ".mp3",
-        ".aiff", ".aif", ".aifc", ".au", ".snd", ".caf",
-        ".w64", ".rf64", ".mat", ".mat4", ".mat5", ".pvf",
-        ".xi", ".htk", ".sds", ".sd2", ".avr", ".paf",
-        ".svx", ".voc", ".nist", ".sph", ".ircam", ".sf", ".wve",
-    }
+
+def _torch_threads():
+    if CONFIG.torch_threads:
+        return CONFIG.torch_threads
+    workers = CONFIG.jobs if CONFIG.use_pool else 1
+    return max(1, (os.cpu_count() or 1) // workers)
+
+
+def _resolve_device(torch):
+    if CONFIG.device != "auto":
+        return CONFIG.device
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
 
 def init_worker(cfg: Config | None = None):
     """Load the models. Spawned pool workers start with fresh globals, so
@@ -359,12 +433,13 @@ def init_worker(cfg: Config | None = None):
 
     # import now to avoid loading issues
     import torch
-    torch.set_num_threads(CONFIG.torch_threads)
+    torch.set_num_threads(_torch_threads())
     import crema.models.chord
     from beat_this.inference import Audio2Beats
 
     CHORD_MODEL = crema.models.chord.ChordModel()
-    BEAT_MODEL = Audio2Beats(checkpoint_path=CONFIG.beat_checkpoint, device=CONFIG.device, dbn=CONFIG.dbn)
+    BEAT_MODEL = Audio2Beats(checkpoint_path=CONFIG.beat_checkpoint,
+                             device=_resolve_device(torch), dbn=CONFIG.dbn)
 
     if CONFIG.verbosity < 2:
         # startup is over: hide per-file output that would break the progress line
@@ -374,35 +449,56 @@ def init_worker(cfg: Config | None = None):
         warnings.simplefilter("ignore")               # e.g. librosa FutureWarning
 
 
+def download_models():
+    """Load both models once (downloading the beat checkpoint if needed) and
+    run them on a second of silence, to prove the install works."""
+    _stderr("Downloading and checking models (first time only)...")
+    init_worker()
+    sr = 22050
+    t = np.arange(sr * 3) / sr
+    tone = (0.1 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+    BEAT_MODEL(tone, sr)
+    CHORD_MODEL.predict(y=tone, sr=sr)
+    _stderr("Models ready.")
+
+
 # run functions
 def find_cache_files(directory):
-    """Return a sorted list of every cache file under `directory`."""
-    cache_paths = []
+    """Return a sorted list of every cache file under `directory`, preferring
+    the JSON cache when a song has both it and a legacy pickle."""
+    caches = {}
     for current_folder, _subfolders, file_names in os.walk(directory):
         if os.path.basename(current_folder) != CONFIG.cache_folder:
             continue
         for file_name in file_names:
-            if file_name.endswith(CACHE_EXT):
-                cache_paths.append(os.path.join(current_folder, file_name))
-    return sorted(cache_paths)
+            stem, ext = os.path.splitext(file_name)
+            key = os.path.join(current_folder, stem)
+            if ext == CACHE_EXT or (ext == LEGACY_CACHE_EXT and key not in caches):
+                caches[key] = os.path.join(current_folder, file_name)
+    return sorted(caches.values())
 
 
-def reformat_all():
+def reformat_all(listener=None, stop=None):
     """Rebuild every output file from the cache. No models are loaded."""
     cache_paths = find_cache_files(CONFIG.input_dir)
     if not cache_paths:
-        print("Nothing to reformat: no cached results found", file=sys.stderr)
+        _report(listener, "Nothing to reformat: no cached results found")
         return
 
-    progress = Progress(len(cache_paths))
+    progress = Progress(len(cache_paths), listener=listener)
     for cache_path in cache_paths:
+        if stop is not None and stop.is_set():
+            progress.close(stopped=True)
+            return
         error = ""
+        output = chord_path_from_cache(cache_path)
         try:
-            write_to_file(chord_path_from_cache(cache_path),
-                          format_chords(load_cache(cache_path)))
+            write_to_file(output, format_chords(load_cache(cache_path)))
+        except ChordBoxError as e:
+            error = str(e)
         except Exception as e:
             error = repr(e)
-        progress.update(_progress_name(cache_path), error)
+        progress.update(_progress_name(cache_path), error, None if error else output)
     progress.close()
 
 
@@ -410,55 +506,92 @@ def _progress_name(file_path):
     return os.path.relpath(file_path, CONFIG.input_dir)
 
 
-def run_jobs():
-    music_files = find_music_files(CONFIG.input_dir)
+def _report(listener, text):
+    _stderr(text)
+    if listener is not None:
+        listener({"type": "message", "text": text})
+
+
+@contextmanager
+def _timing_log():
+    """Yield a function that logs one finished file, or a no-op without --log."""
+    if not CONFIG.log:
+        yield lambda path, error: None
+        return
+    start = time.perf_counter()
+    count = 0
+    with open(CONFIG.log, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["jobs_done", "elapsed_s", "file", "error"])
+
+        def log(path, error):
+            nonlocal count
+            count += 1
+            writer.writerow([count, round(time.perf_counter() - start, 3), path, error])
+            f.flush()                   # a crash or Ctrl-C keeps what's logged so far
+
+        yield log
+
+
+def run_jobs(listener=None, stop=None):
+    music_files = find_music_files(CONFIG.input_dir,
+                                   report=lambda t: _report(listener, t))
     if not music_files:
-        print("Nothing to do", file=sys.stderr)
+        _report(listener, "Nothing to do: no new songs found")
+        if listener is not None:
+            listener({"type": "done", "done": 0, "failed": 0, "total": 0,
+                      "elapsed": 0, "stopped": False})
         return
 
-    all_cached = not CONFIG.reinfer and all(
-        os.path.exists(generate_cache_path(f)) for f in music_files)
+    all_cached = not CONFIG.reinfer and all(existing_cache(f) for f in music_files)
 
-    if all_cached or not CONFIG.use_pool:
-        if not all_cached:      # otherwise the models are never needed
-            print("Loading models...", file=sys.stderr, flush=True)
-            init_worker()
-        # timer starts after model loading, so it doesn't skew the ETA
-        progress = Progress(len(music_files))
-        for f in music_files:
-            path, error = safe_process(f)
-            progress.update(_progress_name(path), error)
-        progress.close()
-        return
+    def stopped():
+        return stop is not None and stop.is_set()
 
-    # pool: model loading happens in the workers, so early ETAs run a bit long
-    print(f"Starting {CONFIG.jobs} workers...", file=sys.stderr, flush=True)
-    ctx = multiprocessing.get_context("spawn")
-    with ctx.Pool(processes=CONFIG.jobs, initializer=init_worker,
-                  initargs=(CONFIG,)) as p:
-        # workers print their startup output while loading: draw after the first result
-        progress = Progress(len(music_files), draw_now=False)
-        for path, error in p.imap_unordered(safe_process, music_files):
-            progress.update(_progress_name(path), error)
-    progress.close()
+    with _timing_log() as log:
+        if all_cached or not CONFIG.use_pool:
+            if not all_cached:      # otherwise the models are never needed
+                _report(listener, "Loading models...")
+                init_worker()
+            # timer starts after model loading, so it doesn't skew the ETA
+            progress = Progress(len(music_files), listener=listener)
+            for f in music_files:
+                if stopped():
+                    progress.close(stopped=True)
+                    return
+                path, error = safe_process(f)
+                log(path, error)
+                progress.update(_progress_name(path), error,
+                                None if error else generate_chord_file_path(path))
+            progress.close()
+            return
+
+        # pool: model loading happens in the workers, so early ETAs run a bit long
+        _report(listener, f"Starting {CONFIG.jobs} workers...")
+        ctx = multiprocessing.get_context("spawn")
+        with ctx.Pool(processes=CONFIG.jobs, initializer=init_worker,
+                      initargs=(CONFIG,)) as p:
+            # workers print their startup output while loading: draw after the first result
+            progress = Progress(len(music_files), draw_now=False, listener=listener)
+            for path, error in p.imap_unordered(safe_process, music_files):
+                log(path, error)
+                progress.update(_progress_name(path), error,
+                                None if error else generate_chord_file_path(path))
+                if stopped():
+                    break               # leaving the with-block terminates the pool
+        progress.close(stopped=stopped())
 
 
 # launcher
-def run(cfg: Config):
+def run(cfg: Config,
+        listener: Callable[[dict], None] | None = None,
+        stop: threading.Event | None = None):
+    """Run one job described by `cfg`. `listener` gets progress events and
+    `stop` (a threading.Event) ends the run early, both used by the GUI."""
     misc_init(cfg)
-    if cfg.reformat:
-        reformat_all()
+    if cfg.download_models:
+        download_models()
+    elif cfg.reformat:
+        reformat_all(listener, stop)
     else:
-        run_jobs()
-
-
-# main
-def main():
-    from config import parse_args
-    cfg = parse_args()
-    run(cfg)
-
-
-if __name__ == "__main__":
-    main()
-
+        run_jobs(listener, stop)

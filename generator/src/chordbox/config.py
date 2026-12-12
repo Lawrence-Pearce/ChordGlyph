@@ -26,12 +26,12 @@ from typing import Sequence
 
 @dataclass(frozen=True)
 class Config:
-    #  required
-    input_dir: str
+    #  required (unless download_models)
+    input_dir: str = ""
 
     # parallelism
     jobs: int = 0   # 0 or 1 = main process, N>1 = pool of N
-    torch_threads: int = 8  # torch CPU threads per worker
+    torch_threads: int = 0  # torch CPU threads per worker, 0 = share all cores
 
     #  behaviour
     overwrite: bool = False # reprocess files that already have output
@@ -46,20 +46,18 @@ class Config:
     repeat_chord_names: bool = True # re-print chord name at the start of a bar
 
     # beat tracker
-    device: str = "cpu"
+    device: str = "auto"  # auto = cuda if available, else cpu
     beat_checkpoint: str = "final0"
     dbn: bool = False
 
     # output files
     output_folder: str = "Chords"
     output_ext: str = ".chord"
-    cache_folder: str = ".chord"  # hidden subfolder for raw inference pickles
-    log: str | None = None # None -> timing_<jobs>w.csv
+    cache_folder: str = ".chord"  # hidden subfolder for raw inference results
+    log: str | None = None # CSV of per-file timing and errors; None = no log
 
-    @property
-    def log_path(self) -> str:
-        """Timing log path, falling back to the old timing_<jobs>w.csv name."""
-        return self.log if self.log is not None else f"timing_{self.jobs}w.csv"
+    # setup
+    download_models: bool = False  # fetch model weights and exit
 
     @property
     def use_pool(self) -> bool:
@@ -79,8 +77,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     p.add_argument(
-        "input_dir",
+        "input_dir", nargs="?", default="",
         help="Folder to scan recursively for audio files.",
+    )
+    p.add_argument(
+        "--download-models", action="store_true", default=d["download_models"],
+        help="Download and check the model weights, then exit. Run once after "
+             "installing so the first real run doesn't stall.",
     )
     p.add_argument(
         "-j", "--jobs", type=int, metavar="N", default=d["jobs"],
@@ -89,8 +92,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--torch-threads", type=int, metavar="N", default=d["torch_threads"],
-        help="Torch CPU threads per worker. Keep jobs x threads at or below "
-             "your core count to avoid oversubscription. (default: %(default)s)",
+        help="Torch CPU threads per worker. 0 splits your cores evenly "
+             "between workers. (default: %(default)s)",
     )
     p.add_argument(
         "--overwrite", action="store_true", default=d["overwrite"],
@@ -127,7 +130,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--device", default=d["device"],
-        help="Torch device for the beat tracker, e.g. cpu, cuda, cuda:0. "
+        help="Torch device for the beat tracker: auto, cpu, cuda, cuda:0. "
+             "auto uses an NVIDIA GPU when one is available. "
              "Does not affect the chord model. (default: %(default)s)",
     )
     p.add_argument(
@@ -152,8 +156,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--log", metavar="PATH", default=d["log"],
-        help="CSV file for per-file timing and errors. "
-             "(default: timing_<jobs>w.csv)",
+        help="Also write per-file timing and errors to this CSV file. "
+             "(default: no log)",
     )
     p.add_argument(
         "--output-folder", metavar="NAME", default=d["output_folder"],
@@ -174,12 +178,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _validate(p: argparse.ArgumentParser, ns: argparse.Namespace) -> None:
     """Reject bad values with a normal argparse error, and tidy up a few."""
-    if not os.path.isdir(ns.input_dir):
+    if ns.download_models:
+        pass
+    elif not ns.input_dir:
+        p.error("input_dir is required (or use --download-models)")
+    elif not os.path.isdir(ns.input_dir):
         p.error(f"input_dir is not a directory: {ns.input_dir!r}")
     if ns.jobs < 0:
         p.error("--jobs must be 0 or greater")
-    if ns.torch_threads < 1:
-        p.error("--torch-threads must be at least 1")
+    if ns.torch_threads < 0:
+        p.error("--torch-threads must be 0 (auto) or greater")
     if ns.subdivisions < 1:
         p.error("--subdivisions must be at least 1")
     if not 0.0 <= ns.confidence_threshold <= 1.0:
@@ -213,4 +221,4 @@ if __name__ == "__main__":
 
     cfg = parse_args()
     pprint(cfg)
-    print("log_path:", cfg.log_path, "| use_pool:", cfg.use_pool)
+    print("use_pool:", cfg.use_pool)
