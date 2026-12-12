@@ -1,0 +1,20 @@
+# Rockbox model names (tools/configure --target=...) built by CI, one per line.
+# iPods
+ipod1g2g
+ipod3g
+ipod4g
+ipodcolor
+ipodmini1g
+ipodmini2g
+ipodnano1g
+ipodnano2g
+ipodvideo
+ipod6g
+# Sansas
+sansae200
+sansac200
+sansafuze
+sansafuzev2
+sansaclipplus
+sansaclipzip
+sansafuzeplus

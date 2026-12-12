@@ -7,6 +7,10 @@
  *                     \/            \/     \/    \/            \/
  *
  * Copyright (C) 2008-2009 Teruaki Kawashima
+ * Copyright (C) 2026 Lawrence Pearce
+ *
+ * ChordBox chord player: shows beat-aligned .chord charts in time with
+ * the playing song. Derived from apps/plugins/lrcplayer.c.
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -25,12 +29,20 @@
 
 
 
+/* Plugin API compatibility. One source builds for both Rockbox 4.0
+ * (API 273) and current daily builds; changes are gated on the API version
+ * they arrived in, mirroring what lrcplayer.c does in each tree. */
+#if PLUGIN_API_VERSION < 274    /* d05c59f35b: characters beyond the BMP */
+typedef unsigned short ucschar_t;
+#endif
+#if PLUGIN_API_VERSION >= 275   /* 6f7d70797e: audio_pre_ff_rewind */
+#define PRE_FF_REWIND() rb->audio_pre_ff_rewind()
+#else
+#define PRE_FF_REWIND() do { } while (0)
+#endif
+
 #define MAX_LINE_LEN    256
 #define CHORD_BUFFER_SIZE 0x3000 /* 12 kiB */
-#if PLUGIN_BUFFER_SIZE >= 0x10000 /* no id3 support for low mem targets */
-/* define this to read chords in id3 tag */
-#define CHORD_SUPPORT_ID3
-#endif
 /* define this to show debug info in menu */
 /* #define CHORD_DEBUG */
 
@@ -83,17 +95,14 @@ struct preferences {
     /* file settings */
     char chord_directory[64];
     int encoding;
-#ifdef CHORD_SUPPORT_ID3
-    bool read_id3;
-#endif
 };
 
 static struct preferences prefs, old_prefs;
 static unsigned char *chord_buffer;
 static size_t chord_buffer_size;
 static size_t chord_buffer_used, chord_buffer_end;
-enum extention_types {CHORD, NUM_TYPES, ID3_SYLT, ID3_USLT};
-static const char *extentions[NUM_TYPES] = {".chord"};
+enum chord_file_type {CHORD, NUM_TYPES};
+static const char *chord_extensions[NUM_TYPES] = {".chord"};
 static struct chord_info {
     struct mp3entry *id3;
     long elapsed;
@@ -105,7 +114,7 @@ static struct chord_info {
     char chord_file[MAX_PATH];
     char *title;  /* use chord_buffer */
     char *artist; /* use chord_buffer */
-    enum extention_types type;
+    enum chord_file_type type;
     long offset; /* msec */
     off_t offset_file_offset; /* offset of offset tag in file */
     int  n_chord_brpos;
@@ -601,31 +610,13 @@ static void sort_chords(void)
 static void init_time_tag(void)
 {
     struct chord_line *chord_line = current.ll_head;
-    int nline = 0;
-    if (current.type == ID3_USLT)
+
+    /* reset timetags to the value read from file */
+    for (; chord_line; chord_line = chord_line->next)
     {
-        /* set time tag according to length of audio and total line count
-         * for not synched chords, so that scroll speed is almost constant. */
-        for (; chord_line; chord_line = chord_line->next)
-        {
-            chord_line->time_start = nline * current.length / current.n_chord_brpos;
-            chord_line->time_start -= chord_line->time_start%10;
-            chord_line->old_time_start = -1;
-            nline += chord_line->nline[SCREEN_MAIN];
-#ifdef HAVE_REMOTE_LCD
-            nline += chord_line->nline[SCREEN_REMOTE];
-#endif
-        }
+        chord_line->time_start = chord_line->old_time_start;
     }
-    else
-    {
-        /* reset timetags to the value read from file */
-        for (; chord_line; chord_line = chord_line->next)
-        {
-            chord_line->time_start = chord_line->old_time_start;
-        }
-        sort_chords();
-    }
+    sort_chords();
     current.changed_chord = false;
 }
 
@@ -699,7 +690,7 @@ static bool find_chord_file_helper(const char *base_dir)
                 for (i = 0; names[i] != NULL; i++)
                 {
                     rb->snprintf(&current.chord_file[len], MAX_PATH-len,
-                            "%s%s", names[i], extentions[current.type]);
+                            "%s%s", names[i], chord_extensions[current.type]);
                     if (rb->file_exists(current.chord_file))
                     {
                         DEBUGF("found: `%s'\n", current.chord_file);
@@ -984,459 +975,6 @@ static void load_chord_file(void)
     return;
 }
 
-#ifdef CHORD_SUPPORT_ID3
-/*******************************
- * read chords from id3
- *******************************/
-static unsigned long unsync(unsigned long b0, unsigned long b1,
-                            unsigned long b2, unsigned long b3)
-{
-    return (((long)(b0 & 0x7F) << (3*7)) |
-            ((long)(b1 & 0x7F) << (2*7)) |
-            ((long)(b2 & 0x7F) << (1*7)) |
-            ((long)(b3 & 0x7F) << (0*7)));
-}
-
-static unsigned long bytes2int(unsigned long b0, unsigned long b1,
-                               unsigned long b2, unsigned long b3)
-{
-    return (((long)(b0 & 0xFF) << (3*8)) |
-            ((long)(b1 & 0xFF) << (2*8)) |
-            ((long)(b2 & 0xFF) << (1*8)) |
-            ((long)(b3 & 0xFF) << (0*8)));
-}
-
-static int unsynchronize(char* tag, int len, bool *ff_found)
-{
-    int i;
-    unsigned char c;
-    unsigned char *rp, *wp;
-    bool _ff_found = false;
-    if(ff_found) _ff_found = *ff_found;
-
-    wp = rp = (unsigned char *)tag;
-
-    rp = (unsigned char *)tag;
-    for(i = 0; i<len; i++) {
-        /* Read the next byte and write it back, but don't increment the
-           write pointer */
-        c = *rp++;
-        *wp = c;
-        if(_ff_found) {
-            /* Increment the write pointer if it isn't an unsynch pattern */
-            if(c != 0)
-                wp++;
-            _ff_found = false;
-        } else {
-            if(c == 0xff)
-                _ff_found = true;
-            wp++;
-        }
-    }
-    if(ff_found) *ff_found = _ff_found;
-    return (intptr_t)wp - (intptr_t)tag;
-}
-
-static int read_unsynched(int fd, void *buf, int len, bool *ff_found)
-{
-    int i;
-    int rc;
-    int remaining = len;
-    char *wp;
-
-    wp = buf;
-
-    while(remaining) {
-        rc = rb->read(fd, wp, remaining);
-        if(rc <= 0)
-            return rc;
-
-        i = unsynchronize(wp, remaining, ff_found);
-        remaining -= i;
-        wp += i;
-    }
-
-    return len;
-}
-
-static unsigned char* utf8cpy(const unsigned char *src,
-                              unsigned char *dst, int count)
-{
-    rb->strlcpy(dst, src, count+1);
-    return dst+rb->strlen(dst);
-}
-
-static void parse_id3v2(int fd)
-{
-    int minframesize;
-    int size;
-    long framelen;
-    char header[10];
-    char tmp[8];
-    unsigned char version;
-    int bytesread = 0;
-    unsigned char global_flags;
-    int flags;
-    bool global_unsynch = false;
-    bool global_ff_found = false;
-    bool unsynch = false;
-    int rc;
-    enum {NOLT, SYLT, USLT} type = NOLT;
-
-    /* Bail out if the tag is shorter than 10 bytes */
-    if(current.id3->id3v2len < 10)
-        return;
-
-    /* Read the ID3 tag version from the header */
-    if(10 != rb->read(fd, header, 10))
-        return;
-
-    /* Get the total ID3 tag size */
-    size = current.id3->id3v2len - 10;
-
-    version = current.id3->id3version;
-    switch ( version )
-    {
-        case ID3_VER_2_2:
-            minframesize = 8;
-            break;
-
-        case ID3_VER_2_3:
-            minframesize = 12;
-            break;
-
-        case ID3_VER_2_4:
-            minframesize = 12;
-            break;
-
-        default:
-            /* unsupported id3 version */
-            return;
-    }
-
-    global_flags = header[5];
-
-    /* Skip the extended header if it is present */
-    if(global_flags & 0x40) {
-
-        if(version == ID3_VER_2_3) {
-            if(10 != rb->read(fd, header, 10))
-                return;
-            /* The 2.3 extended header size doesn't include the header size
-               field itself. Also, it is not unsynched. */
-            framelen =
-                bytes2int(header[0], header[1], header[2], header[3]) + 4;
-
-            /* Skip the rest of the header */
-            rb->lseek(fd, framelen - 10, SEEK_CUR);
-        }
-
-        if(version >= ID3_VER_2_4) {
-            if(4 != rb->read(fd, header, 4))
-                return;
-
-            /* The 2.4 extended header size does include the entire header,
-               so here we can just skip it. This header is unsynched. */
-            framelen = unsync(header[0], header[1],
-                              header[2], header[3]);
-
-            rb->lseek(fd, framelen - 4, SEEK_CUR);
-        }
-    }
-
-    /* Is unsynchronization applied? */
-    if(global_flags & 0x80) {
-        global_unsynch = true;
-    }
-
-    /* We must have at least minframesize bytes left for the
-     * remaining frames to be interesting */
-    while (size >= minframesize) {
-        flags = 0;
-
-        /* Read frame header and check length */
-        if(version >= ID3_VER_2_3) {
-            if(global_unsynch && version <= ID3_VER_2_3)
-                rc = read_unsynched(fd, header, 10, &global_ff_found);
-            else
-                rc = rb->read(fd, header, 10);
-            if(rc != 10)
-                return;
-            /* Adjust for the 10 bytes we read */
-            size -= 10;
-
-            flags = bytes2int(0, 0, header[8], header[9]);
-
-            if (version >= ID3_VER_2_4) {
-                framelen = unsync(header[4], header[5],
-                                  header[6], header[7]);
-            } else {
-                /* version .3 files don't use synchsafe ints for
-                 * size */
-                framelen = bytes2int(header[4], header[5],
-                                     header[6], header[7]);
-            }
-        } else {
-            if(6 != rb->read(fd, header, 6))
-                return;
-            /* Adjust for the 6 bytes we read */
-            size -= 6;
-
-            framelen = bytes2int(0, header[3], header[4], header[5]);
-        }
-
-        if(framelen == 0){
-            if (header[0] == 0 && header[1] == 0 && header[2] == 0)
-                return;
-            else
-                continue;
-        }
-
-        unsynch = false;
-
-        if(flags)
-        {
-            if (version >= ID3_VER_2_4) {
-                if(flags & 0x0040) { /* Grouping identity */
-                    rb->lseek(fd, 1, SEEK_CUR); /* Skip 1 byte */
-                    framelen--;
-                }
-            } else {
-                if(flags & 0x0020) { /* Grouping identity */
-                    rb->lseek(fd, 1, SEEK_CUR); /* Skip 1 byte */
-                    framelen--;
-                }
-            }
-
-            if(flags & 0x000c) /* Compression or encryption */
-            {
-                /* Skip it */
-                size -= framelen;
-                rb->lseek(fd, framelen, SEEK_CUR);
-                continue;
-            }
-
-            if(flags & 0x0002) /* Unsynchronization */
-                unsynch = true;
-
-            if (version >= ID3_VER_2_4) {
-                if(flags & 0x0001) { /* Data length indicator */
-                    if(4 != rb->read(fd, tmp, 4))
-                        return;
-
-                    /* We don't need the data length */
-                    framelen -= 4;
-                }
-            }
-        }
-
-        if (framelen == 0)
-            continue;
-
-        if (framelen < 0)
-            return;
-
-        if(!rb->memcmp( header, "SLT", 3 ) ||
-           !rb->memcmp( header, "SYLT", 4 ))
-        {
-            /* found a supported tag */
-            type = SYLT;
-            break;
-        }
-        else if(!rb->memcmp( header, "ULT", 3 ) ||
-                !rb->memcmp( header, "USLT", 4 ))
-        {
-            /* found a supported tag */
-            type = USLT;
-            break;
-        }
-        else
-        {
-            /* not a supported tag*/
-            if(global_unsynch && version <= ID3_VER_2_3) {
-                size -= read_unsynched(fd, chord_buffer, framelen, &global_ff_found);
-            } else {
-                size -= framelen;
-                if( rb->lseek(fd, framelen, SEEK_CUR) == -1 )
-                    return;
-            }
-        }
-    }
-    if(type == NOLT)
-        return;
-
-    int encoding = 0, chsiz;
-    char *tag, *p, utf8line[MAX_LINE_LEN*3];
-    unsigned char* (*utf_decode)(const unsigned char *,
-                                 unsigned char *, int) = NULL;
-    /* use middle of chord_buffer to store tag data. */
-    if(framelen >= CHORD_BUFFER_SIZE/3)
-        framelen = CHORD_BUFFER_SIZE/3-1;
-    tag = chord_buffer+CHORD_BUFFER_SIZE*2/3-framelen-1;
-    if(global_unsynch && version <= ID3_VER_2_3)
-        bytesread = read_unsynched(fd, tag, framelen, &global_ff_found);
-    else
-        bytesread = rb->read(fd, tag, framelen);
-
-    if( bytesread != framelen )
-        return;
-
-    if(unsynch || (global_unsynch && version >= ID3_VER_2_4))
-        bytesread = unsynchronize(tag, bytesread, NULL);
-
-    tag[bytesread] = 0;
-    encoding = tag[0];
-    p = tag;
-    /* skip some data */
-    if(type == SYLT) {
-        p += 6;
-    } else {
-        p += 4;
-    }
-
-    /* check encoding and skip content descriptor */
-    switch (encoding) {
-        case 0x01: /* Unicode with or without BOM */
-        case 0x02:
-
-            /* Now check if there is a BOM
-               (zero-width non-breaking space, 0xfeff)
-               and if it is in little or big endian format */
-            if(!rb->memcmp(p, "\xff\xfe", 2)) { /* Little endian? */
-                utf_decode = rb->utf16LEdecode;
-            } else if(!rb->memcmp(p, "\xfe\xff", 2)) { /* Big endian? */
-                utf_decode = rb->utf16BEdecode;
-            } else
-                utf_decode = NULL;
-
-            encoding = NUM_CODEPAGES;
-            do {
-                size = p[0] | p[1];
-                p += 2;
-            } while(size);
-            chsiz = 2;
-            break;
-
-        default:
-            utf_decode = utf8cpy;
-            if(encoding == 0x03) /* UTF-8 encoded string */
-                encoding = UTF_8;
-            else
-                encoding = prefs.encoding;
-            p += rb->strlen(p)+1;
-            chsiz = 1;
-            break;
-    }
-    if(encoding == NUM_CODEPAGES)
-    {
-        /* check if there is a BOM */
-        if(!rb->memcmp(p, "\xff\xfe", 2)) { /* Little endian? */
-            utf_decode = rb->utf16LEdecode;
-            p += 2;
-        } else if(!rb->memcmp(p, "\xfe\xff", 2)) { /* Big endian? */
-            utf_decode = rb->utf16BEdecode;
-            p += 2;
-        } else if(!utf_decode) {
-            /* If there is no BOM (which is a specification violation),
-               let's try to guess it. If one of the bytes is 0x00, it is
-               probably the most significant one. */
-            if(p[1] == 0)
-                utf_decode = rb->utf16LEdecode;
-            else
-                utf_decode = rb->utf16BEdecode;
-        }
-    }
-    bytesread -= (intptr_t)p - (intptr_t)tag;
-    tag = p;
-
-    while ( bytesread > 0
-        && chord_buffer_used+bytesread < CHORD_BUFFER_SIZE*2/3
-        && CHORD_BUFFER_SIZE*2/3 < chord_buffer_end)
-    {
-        bool is_crlf = false;
-        struct chord_line *chord_line = alloc_buf(sizeof(struct chord_line));
-        if(!chord_line)
-            break;
-        chord_line->file_offset = -1;
-        if(type == USLT)
-        {
-            /* replace 0x0a and 0x0d with 0x00 */
-            p = tag;
-            while(1) {
-                utf_decode(p, tmp, 2);
-                if(!tmp[0]) break;
-                if(tmp[0] == 0x0d || tmp[0] == 0x0a)
-                {
-                    if(tmp[0] == 0x0d && tmp[1] == 0x0a)
-                        is_crlf = true;
-                    p[0] = 0;
-                    p[chsiz-1] = 0;
-                    break;
-                }
-                p += chsiz;
-            }
-        }
-        if(encoding == NUM_CODEPAGES)
-        {
-            unsigned char* utf8 = utf8line;
-            p = tag;
-            do {
-                utf8 = utf_decode(p, utf8, 1);
-                p += 2;
-            } while(*(utf8-1));
-        }
-        else
-        {
-            size = rb->strlen(tag)+1;
-            rb->iso_decode(tag, utf8line, encoding, size);
-            p = tag+size;
-        }
-
-        if(type == SYLT) { /* timestamp */
-            chord_line->time_start = bytes2int(p[0], p[1], p[2], p[3]);
-            chord_line->old_time_start = chord_line->time_start;
-            p += 4;
-            utf_decode(p, tmp, 1);
-            if(tmp[0] == 0x0a)
-                p += chsiz;
-        } else { /* USLT */
-            chord_line->time_start = 0;
-            chord_line->old_time_start = -1;
-            if(is_crlf) p += chsiz;
-        }
-        bytesread -= (intptr_t)p - (intptr_t)tag;
-        tag = p;
-        if(!add_chord_line(chord_line, utf8line))
-            break;
-    }
-
-    current.type = ID3_SYLT-SYLT+type;
-    rb->strcpy(current.chord_file, current.mp3_file);
-
-    current.loaded_chord = true;
-    calc_brpos(NULL, 0);
-    init_time_tag();
-
-    return;
-}
-
-static bool read_id3(void)
-{
-    int fd;
-
-    if(current.id3->codectype != AFMT_MPA_L1
-    && current.id3->codectype != AFMT_MPA_L2
-    && current.id3->codectype != AFMT_MPA_L3)
-        return false;
-
-    fd = rb->open(current.mp3_file, O_RDONLY);
-    if(fd < 0) return false;
-    current.loaded_chord = false;
-    parse_id3v2(fd);
-    rb->close(fd);
-    return current.loaded_chord;
-}
-#endif /* CHORD_SUPPORT_ID3 */
 
 /*******************************
  * Display information
@@ -1829,24 +1367,14 @@ static const char *get_chord_timeline(int selected, void *data,
 
 static void save_changes(void)
 {
-    char new_file[MAX_PATH], *p;
+    char new_file[MAX_PATH];
     bool success = false;
     int fd, fe;
     if (!current.changed_chord)
         return;
     rb->splash(HZ/2, "Saving changes...");
-    if (current.type > NUM_TYPES)
-    {
-        /* save changes to new .chord file */
-        rb->strcpy(new_file, current.chord_file);
-        p = rb->strrchr(new_file, '.');
-        rb->strcpy(p, extentions[CHORD]);
-    }
-    else
-    {
-        /* file already exists. use temp file. */
-        rb->snprintf(new_file, MAX_PATH, "%s~", current.chord_file);
-    }
+    /* write to a temp file, then swap it in */
+    rb->snprintf(new_file, MAX_PATH, "%s~", current.chord_file);
     fd = rb->creat(new_file, 0666);
     fe = rb->open(current.chord_file, O_RDONLY);
     if (fd >= 0 && fe >= 0)
@@ -1862,13 +1390,9 @@ static void save_changes(void)
             chord_line->old_time_start = -1;
         }
         current.offset = 0;
-        if (current.type > NUM_TYPES)
-        {
-            curr = -1;
-            rb->write(fd, BOM, BOM_SIZE);
-        }
-        else
-            size = rb->ffilesize(fe);
+        /* lseek rather than (f)filesize: that call was renamed after 4.0 */
+        size = rb->lseek(fe, 0, SEEK_END);
+        rb->lseek(fe, 0, SEEK_SET);
         while (curr < size)
         {
             /* find offset of next tag */
@@ -1937,16 +1461,8 @@ static void save_changes(void)
 
     if (success)
     {
-        if (current.type > NUM_TYPES)
-        {
-            current.type = CHORD;
-            rb->strcpy(current.chord_file, new_file);
-        }
-        else
-        {
-            rb->remove(current.chord_file);
-            rb->rename(new_file, current.chord_file);
-        }
+        rb->remove(current.chord_file);
+        rb->rename(new_file, current.chord_file);
     }
     else
     {
@@ -2095,9 +1611,6 @@ static void load_or_save_settings(bool save)
             { .string = prefs.chord_directory }, "chord directory", NULL },
         { TYPE_INT,  -1, NUM_CODEPAGES-1, { .int_p = &prefs.encoding },
             "encoding", NULL },
-#ifdef CHORD_SUPPORT_ID3
-        { TYPE_BOOL, 0, 1, { .bool_p = &prefs.read_id3 }, "read id3", NULL },
-#endif
     };
 
     if (!save)
@@ -2116,9 +1629,6 @@ static void load_or_save_settings(bool save)
         prefs.display_title = true;
         prefs.display_time = true;
         prefs.backlight_on = false;
-#ifdef CHORD_SUPPORT_ID3
-        prefs.read_id3 = true;
-#endif
         rb->strcpy(prefs.chord_directory, "/Chords");
         prefs.encoding = -1; /* default codepage */
 
@@ -2244,13 +1754,10 @@ static bool chord_display_menu(void)
     return usb;
 }
 
-static bool chord_lyrics_menu(void)
+static bool chord_file_menu(void)
 {
     enum {
         _MENU_ENCODING,
-#ifdef CHORD_SUPPORT_ID3
-        CHORD_MENU_READ_ID3,
-#endif
         CHORD_MENU_CHORD_DIR,
     };
 
@@ -2262,10 +1769,7 @@ static bool chord_lyrics_menu(void)
 
     MENUITEM_STRINGLIST(menu, "Chords Settings", NULL,
                         "Encoding",
-#ifdef CHORD_SUPPORT_ID3
-                        "Read ID3 tag",
-#endif
-                        "Chord Directry");
+                        "Chord Directory");
 
     cp_names[0].string = "Use default codepage";
     cp_names[0].voice_id = -1;
@@ -2295,11 +1799,6 @@ static bool chord_lyrics_menu(void)
                 }
                 prefs.encoding--;
                 break;
-#ifdef CHORD_SUPPORT_ID3
-            case CHORD_MENU_READ_ID3:
-                usb = rb->set_bool("Read ID3 tag", &prefs.read_id3);
-                break;
-#endif
             case CHORD_MENU_CHORD_DIR:
                 rb->strcpy(temp_buf, prefs.chord_directory);
                 if (!rb->kbd_input(temp_buf, sizeof(prefs.chord_directory), NULL))
@@ -2369,7 +1868,7 @@ static int chord_menu(void)
     enum {
         CHORD_MENU_THEME,
         CHORD_MENU_DISPLAY,
-        CHORD_MENU_LYRICS,
+        CHORD_MENU_FILE,
         CHORD_MENU_PLAYBACK,
 #ifdef CHORD_DEBUG
         CHORD_MENU_DEBUG,
@@ -2402,8 +1901,8 @@ static int chord_menu(void)
             case CHORD_MENU_DISPLAY:
                 usb = chord_display_menu();
                 break;
-            case CHORD_MENU_LYRICS:
-                usb = chord_lyrics_menu();
+            case CHORD_MENU_FILE:
+                usb = chord_file_menu();
                 break;
             case CHORD_MENU_PLAYBACK:
                 usb = playback_control(NULL);
@@ -2465,8 +1964,24 @@ static bool check_audio_status(void)
 }
 static void ff_rewind(long time)
 {
+#if PLUGIN_API_VERSION >= 275
     rb->audio_ff_rewind(time);
     rb->sleep(HZ/10); /* take effect seeking */
+#else
+    /* without audio_pre_ff_rewind, pause around the seek */
+    bool resume = false;
+    if (!AUDIO_PLAY)
+        return;
+    if (!AUDIO_PAUSE)
+    {
+        resume = true;
+        rb->audio_pause();
+    }
+    rb->audio_ff_rewind(time);
+    rb->sleep(HZ/10); /* take effect seeking */
+    if (resume)
+        rb->audio_resume();
+#endif
 }
 
 static int handle_button(void)
@@ -2530,7 +2045,7 @@ static int handle_button(void)
             else
             {
                 current.ff_rewind = current.elapsed;
-                rb->audio_pre_ff_rewind();
+                PRE_FF_REWIND();
                 step = 1000 * rb->global_settings->ff_rewind_min_step;
             }
             break;
@@ -2551,7 +2066,7 @@ static int handle_button(void)
             }
             else
             {
-                rb->audio_pre_ff_rewind();
+                PRE_FF_REWIND();
                 ff_rewind(0);
             }
             break;
@@ -2672,13 +2187,6 @@ static int chord_main(void)
             id3_timeout = 0;
 
             current.found_chord = find_chord_file();
-#ifdef CHORD_SUPPORT_ID3
-            if (!current.found_chord && prefs.read_id3)
-            {
-                /* no chord file found. try to read from id3 tag. */
-                current.found_chord = read_id3();
-            }
-#endif
         }
         else if (current.found_chord && !current.loaded_chord)
         {
@@ -2689,10 +2197,7 @@ static int chord_main(void)
         }
         if (update_display_state)
         {
-            if (current.type == ID3_USLT)
-                current.wipe = false;
-            else
-                current.wipe = prefs.wipe;
+            current.wipe = prefs.wipe;
             display_state();
             update_display_state = false;
         }
@@ -2755,7 +2260,7 @@ enum plugin_status plugin_start(const void* parameter)
         if (!ext) ext = current.chord_file;
         for (current.type = 0; current.type < NUM_TYPES; current.type++)
         {
-            if (!rb->strcasecmp(ext, extentions[current.type]))
+            if (!rb->strcasecmp(ext, chord_extensions[current.type]))
                 break;
         }
         if (current.type == NUM_TYPES)
