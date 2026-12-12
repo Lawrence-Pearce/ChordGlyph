@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ChordBox</title>
+  <link rel="icon" href="favicon.svg">
+  <link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="brand.css">
+  <link rel="stylesheet" href="app.css">
+  <script src="theme.js"></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="logo" aria-label="ChordBox">
+    <svg class="logo-mark" viewBox="0 0 48 40" aria-hidden="true">
+      <polygon class="fill-turquoise logo-stripe" points="2,38 12.5,38 12.5,2 2,2" />
+      <polygon class="fill-azure logo-stripe"     points="12,38 22.5,38 22.5,2 12,2" />
+      <polygon class="fill-cobalt logo-stripe"    points="22,38 32,38 32,2 22,2" />
+    </svg>
+    <span class="wordmark">ChordBox</span>
+  </div>
+  <button class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false">
+    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4.5" />
+      <path d="M12 1.5v2.5M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8" />
+    </svg>
+    <svg class="icon-moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5 8.5 8.5 0 1 0 20.5 14.6Z" />
+    </svg>
+  </button>
+</header>
+
+<main class="page">
+
+  <section class="hero">
+    <p class="eyebrow">Chord charts for Rockbox players</p>
+    <h1 class="headline">
+      <span>Teach your iPod</span>
+      <span class="headline-name">to read chords</span>
+    </h1>
+    <p class="intro">
+      Pick your music and press start. ChordBox listens to every song and
+      writes a chord chart that scrolls in time on your player.
+      No subscription required, obviously.
+    </p>
+  </section>
+
+  <!-- 1: music -->
+  <section class="folder card-turquoise" aria-labelledby="music-title">
+    <p class="folder-label">File 1 &middot; Music</p>
+    <h2 class="folder-title" id="music-title">Where's your music?</h2>
+
+    <div id="players" class="players" hidden></div>
+
+    <div class="path-row">
+      <label class="visually-hidden" for="folder">Music folder</label>
+      <input id="folder" class="path-input" type="text" spellcheck="false"
+             autocomplete="off" placeholder="Choose a folder, or paste its location">
+      <button id="pick" class="button button-dark" type="button">Choose folder&hellip;</button>
+    </div>
+    <p class="folder-note">
+      Charts go into a <span class="typed">Chords</span> folder next to each song.
+      Songs that already have a chart are skipped, so you can stop and carry on later.
+    </p>
+  </section>
+
+  <!-- 2: options -->
+  <section class="folder card-azure" aria-labelledby="options-title">
+    <p class="folder-label">File 2 &middot; Layout</p>
+    <h2 class="folder-title" id="options-title">How should charts look?</h2>
+
+    <fieldset class="choice">
+      <legend>Chord names</legend>
+      <label><input type="radio" name="compact_level" value="2" checked>
+        <span>Short <span class="typed">G7</span></span></label>
+      <label><input type="radio" name="compact_level" value="1">
+        <span>Short with bass <span class="typed">G7/3</span></span></label>
+      <label><input type="radio" name="compact_level" value="0">
+        <span>Full <span class="typed">G:7/3</span></span></label>
+    </fieldset>
+
+    <fieldset class="choice">
+      <legend>Cells per beat</legend>
+      <label><input type="radio" name="subdivisions" value="1"><span>1</span></label>
+      <label><input type="radio" name="subdivisions" value="2" checked><span>2</span></label>
+      <label><input type="radio" name="subdivisions" value="4"><span>4</span></label>
+      <span class="choice-help">More cells catch quick changes but make longer lines.</span>
+    </fieldset>
+
+    <label class="check"><input type="checkbox" name="repeat_chord_names" checked>
+      Repeat the chord name at the start of each line</label>
+    <label class="check"><input type="checkbox" name="overwrite">
+      Redo songs that already have a chart</label>
+
+    <details class="more">
+      <summary>More settings</summary>
+      <label class="check"><input type="checkbox" name="reformat">
+        Only redo the layout of existing charts (fast: skips listening to the songs)</label>
+      <label class="field">Skip chords the model is less sure of than
+        <input type="range" name="confidence_threshold" min="0" max="0.9" step="0.05" value="0">
+        <output id="confidence-out" class="typed">0.00</output></label>
+      <label class="field">Songs at once
+        <input type="number" name="jobs" min="1" value="1" class="small-input">
+        <span class="choice-help">Uses more memory. 1 is right for most computers.</span></label>
+    </details>
+  </section>
+
+  <!-- 3: run -->
+  <section class="doc" aria-labelledby="run-title">
+    <div class="doc-head">
+      <h2 class="doc-title" id="run-title">Processing log</h2>
+      <span class="doc-chip" aria-hidden="true"><span></span><span></span><span></span></span>
+    </div>
+
+    <div class="run-controls">
+      <button id="start" class="button button-accent" type="button">Make the charts</button>
+      <button id="stop" class="text-link" type="button" hidden>Stop after this song</button>
+    </div>
+    <p id="run-error" class="alert-text" role="alert" hidden></p>
+
+    <div id="progress" class="progress" hidden>
+      <div class="progress-track" role="progressbar" aria-label="Songs done"
+           aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="progress-fill"></div>
+      </div>
+      <dl class="doc-fields">
+        <dt>Songs</dt><dd id="count" class="typed">0 / 0</dd>
+        <dt>Time left</dt><dd id="eta" class="typed">working it out</dd>
+        <dt>Last song</dt><dd id="current" class="typed current">&nbsp;</dd>
+      </dl>
+      <p id="status" class="status" aria-live="polite"></p>
+      <span id="stamp" class="stamp" hidden>Filed</span>
+    </div>
+
+    <details id="failures" class="failures" hidden>
+      <summary><span id="failure-count">0</span> songs couldn't be charted</summary>
+      <ul id="failure-list" class="typed"></ul>
+    </details>
+
+    <figure id="exhibit" class="exhibit" hidden>
+      <figcaption>Exhibit: <span id="exhibit-name"></span></figcaption>
+      <pre id="exhibit-text" class="exhibit-text"></pre>
+    </figure>
+  </section>
+
+  <!-- 4: plugin -->
+  <section class="folder card-cobalt" aria-labelledby="plugin-title">
+    <p class="folder-label">File 3 &middot; Player</p>
+    <h2 class="folder-title" id="plugin-title">Put the chord player on your iPod</h2>
+    <div id="plugin-players"></div>
+    <p id="no-players" class="folder-note">
+      Plug in your player. With Rockbox it shows up as a normal drive.
+      Then press <em>Look again</em>.
+    </p>
+    <p id="plugin-result" class="plugin-result" role="status" hidden></p>
+    <div class="row-buttons">
+      <button id="rescan" class="button button-light" type="button">Look again</button>
+      <a class="text-link"
+         href="https://github.com/Lawrence-Pearce/ChordBox/blob/main/docs/install-plugin-manually.md">Install it by hand instead</a>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="color-band" aria-hidden="true"><span></span><span></span><span></span></div>
+  <p class="footer-text">
+    ChordBox <span id="version"></span> &middot;
+    made by <a href="https://lawrencepearce.au/projects/chordbox/">Lawrence Pearce</a> &middot;
+    <a href="https://github.com/Lawrence-Pearce/ChordBox">source</a>
+  </p>
+</footer>
+
+</body>
+</html>

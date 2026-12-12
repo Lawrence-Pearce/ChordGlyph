@@ -1,0 +1,326 @@
+"""The ChordBox window: a small local web app opened in your browser.
+
+Standard library only. The server listens on 127.0.0.1 (never the network)
+and every API call must carry a random token that's only in the URL we open,
+so other websites and other users on the machine can't drive it.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import queue
+import secrets
+import socket
+import subprocess
+import sys
+import threading
+import webbrowser
+from dataclasses import fields, replace
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from .. import __version__, pipeline
+from ..config import Config
+from ..devices import find_devices
+from ..plugin_install import InstallError, install
+
+STATIC = Path(__file__).with_name("static")
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".woff2": "font/woff2",
+    ".txt": "text/plain; charset=utf-8",
+}
+PREVIEW_LINES = 12
+
+# Options the page may set, with the type each must have.
+GUI_OPTIONS = {
+    "compact_level": int, "subdivisions": int, "repeat_chord_names": bool,
+    "overwrite": bool, "confidence_threshold": float, "jobs": int, "reformat": bool,
+}
+DEFAULTS = {f.name: f.default for f in fields(Config) if f.name in GUI_OPTIONS}
+
+
+class Job:
+    """The one run that can be going at a time, and the events it produced."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.thread = None
+        self.stop = threading.Event()
+        self.folder = None
+        self.history = []           # events of the current run, replayed on reconnect
+        self.subscribers = set()
+
+    @property
+    def running(self):
+        return self.thread is not None and self.thread.is_alive()
+
+    def publish(self, event):
+        with self.lock:
+            self.history.append(event)
+            del self.history[:-500]  # a long run only needs recent events replayed
+            for q in list(self.subscribers):
+                q.put(event)
+
+    def subscribe(self):
+        q = queue.Queue()
+        with self.lock:
+            self.subscribers.add(q)
+            backlog = list(self.history)
+        return q, backlog
+
+    def unsubscribe(self, q):
+        with self.lock:
+            self.subscribers.discard(q)
+
+    def start(self, cfg):
+        with self.lock:
+            if self.running:
+                return False
+            self.history = []
+            self.stop = threading.Event()
+            self.folder = os.path.realpath(cfg.input_dir)
+            self.thread = threading.Thread(target=self._run, args=(cfg,), daemon=True)
+            self.thread.start()
+        return True
+
+    def _run(self, cfg):
+        try:
+            pipeline.run(cfg, listener=self.publish, stop=self.stop)
+        except Exception as e:      # model load failure, disk full, ...
+            self.publish({"type": "fatal", "error": f"{type(e).__name__}: {e}"})
+            self.publish({"type": "done", "done": 0, "failed": 0, "total": 0,
+                          "elapsed": 0, "stopped": True})
+
+
+def pick_folder(initial=None):
+    """Open the OS folder picker. Runs in a child process because Tk must own
+    the main thread (macOS) and the server's threads aren't it."""
+    code = (
+        "import sys, tkinter as tk\n"
+        "from tkinter import filedialog\n"
+        "r = tk.Tk(); r.withdraw(); r.attributes('-topmost', True)\n"
+        "p = filedialog.askdirectory(title='Choose your music folder',"
+        " initialdir=sys.argv[1] or None, mustexist=True)\n"
+        "sys.stdout.write(p or '')\n"
+    )
+    try:
+        out = subprocess.run([sys.executable, "-c", code, initial or ""],
+                             capture_output=True, text=True, timeout=600)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out.stdout.strip() or None
+
+
+def build_config(body):
+    folder = str(body.get("folder", "")).strip()
+    if not folder or not os.path.isdir(folder):
+        raise ValueError("That folder doesn't exist.")
+    options = {}
+    for name, kind in GUI_OPTIONS.items():
+        if name in body:
+            options[name] = kind(body[name])
+    cfg = replace(Config(input_dir=folder), **options)
+    if cfg.compact_level not in (0, 1, 2):
+        raise ValueError("Unknown chord name style.")
+    if not 1 <= cfg.subdivisions <= 8:
+        raise ValueError("Cells per beat must be between 1 and 8.")
+    if not 0.0 <= cfg.confidence_threshold <= 1.0:
+        raise ValueError("Confidence must be between 0 and 1.")
+    if not 0 <= cfg.jobs <= (os.cpu_count() or 1):
+        raise ValueError("Too many workers for this computer.")
+    return cfg
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "ChordBox"
+    job: Job
+    token: str
+    port: int
+
+    # quiet: the console window is for people, not request logs
+    def log_message(self, format, *args):
+        pass
+
+    # security checks
+
+    def _host_ok(self):
+        host = self.headers.get("Host", "")
+        return host in (f"127.0.0.1:{self.port}", f"localhost:{self.port}")
+
+    def _token_ok(self, query):
+        given = self.headers.get("X-ChordBox-Token") or query.get("t", [""])[0]
+        return secrets.compare_digest(given, self.token)
+
+    # responses
+
+    def _send(self, status, body=b"", content_type="application/json"):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; img-src 'self' data:; "
+                         "style-src 'self'; script-src 'self'; frame-ancestors 'none'")
+        self.end_headers()
+        if body:
+            self.wfile.write(body)
+
+    def _json(self, data, status=HTTPStatus.OK):
+        self._send(status, json.dumps(data).encode())
+
+    def _body(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 <= length <= 1_000_000:
+            raise ValueError("request too large")
+        return json.loads(self.rfile.read(length) or b"{}")
+
+    # routing
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        query = parse_qs(url.query)
+        if not self._host_ok():
+            return self._send(HTTPStatus.FORBIDDEN)
+
+        if not url.path.startswith("/api/"):
+            return self._static(url.path)
+        if not self._token_ok(query):
+            return self._send(HTTPStatus.FORBIDDEN)
+
+        if url.path == "/api/state":
+            return self._json({
+                "version": __version__, "running": self.job.running,
+                "folder": self.job.folder, "defaults": DEFAULTS,
+                "cpus": os.cpu_count() or 1,
+                "devices": [d.to_dict() for d in find_devices()],
+            })
+        if url.path == "/api/devices":
+            return self._json([d.to_dict() for d in find_devices()])
+        if url.path == "/api/events":
+            return self._events()
+        if url.path == "/api/preview":
+            return self._preview(query.get("path", [""])[0])
+        return self._send(HTTPStatus.NOT_FOUND)
+
+    def do_POST(self):
+        url = urlparse(self.path)
+        if not self._host_ok() or not self._token_ok(parse_qs(url.query)):
+            return self._send(HTTPStatus.FORBIDDEN)
+        try:
+            body = self._body()
+        except ValueError:
+            return self._json({"error": "Bad request."}, HTTPStatus.BAD_REQUEST)
+
+        if url.path == "/api/pick-folder":
+            return self._json({"folder": pick_folder(body.get("initial"))})
+
+        if url.path == "/api/run":
+            try:
+                cfg = build_config(body)
+            except (ValueError, TypeError) as e:
+                return self._json({"error": str(e)}, HTTPStatus.BAD_REQUEST)
+            if not self.job.start(cfg):
+                return self._json({"error": "Already running."}, HTTPStatus.CONFLICT)
+            return self._json({"ok": True})
+
+        if url.path == "/api/stop":
+            self.job.stop.set()
+            return self._json({"ok": True})
+
+        if url.path == "/api/install-plugin":
+            mount = str(body.get("mount", ""))
+            if mount not in {d.mount for d in find_devices()}:
+                return self._json({"error": "That player isn't plugged in any more."},
+                                  HTTPStatus.BAD_REQUEST)
+            try:
+                return self._json({"ok": True, **install(mount)})
+            except InstallError as e:
+                return self._json({"error": str(e), "link": e.link}, HTTPStatus.BAD_GATEWAY)
+            except OSError as e:
+                return self._json({"error": f"Couldn't write to the player: {e}"},
+                                  HTTPStatus.INTERNAL_SERVER_ERROR)
+
+        return self._send(HTTPStatus.NOT_FOUND)
+
+    # handlers
+
+    def _static(self, path):
+        name = "index.html" if path in ("/", "") else path.lstrip("/")
+        target = (STATIC / name).resolve()
+        if STATIC.resolve() not in target.parents or not target.is_file():
+            return self._send(HTTPStatus.NOT_FOUND)
+        kind = CONTENT_TYPES.get(target.suffix, "application/octet-stream")
+        self._send(HTTPStatus.OK, target.read_bytes(), kind)
+
+    def _preview(self, path):
+        """First lines of a chart from the current run, and nothing else."""
+        real = os.path.realpath(path)
+        folder = self.job.folder
+        if (not folder or not real.endswith(".chord")
+                or os.path.commonpath([real, folder]) != folder or not os.path.isfile(real)):
+            return self._send(HTTPStatus.FORBIDDEN)
+        with open(real, encoding="utf-8", errors="replace") as f:
+            lines = [next(f, "") for _ in range(PREVIEW_LINES)]
+        self._json({"lines": [line.rstrip("\n") for line in lines if line]})
+
+    def _events(self):
+        """Server-Sent Events: replay this run so far, then stream new events."""
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        q, backlog = self.job.subscribe()
+        try:
+            self.wfile.write(b'data: {"type": "reset"}\n\n')
+            for event in backlog:
+                self.wfile.write(f"data: {json.dumps(event)}\n\n".encode())
+            self.wfile.flush()
+            while True:
+                try:
+                    event = q.get(timeout=15)
+                    self.wfile.write(f"data: {json.dumps(event)}\n\n".encode())
+                except queue.Empty:
+                    self.wfile.write(b": keep-alive\n\n")
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            self.job.unsubscribe(q)
+
+
+def _free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def serve(open_browser=True, port=None):
+    port = port or _free_port()
+    token = secrets.token_urlsafe(24)
+    handler = type("BoundHandler", (Handler,),
+                   {"job": Job(), "token": token, "port": port})
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    httpd.daemon_threads = True
+    url = f"http://127.0.0.1:{port}/?t={token}"
+
+    print(f"ChordBox {__version__} is running.")
+    print("Your browser should open by itself. If it doesn't, open this address:")
+    print(f"  {url}")
+    print("Keep this window open while you use ChordBox. Close it to quit.")
+    if open_browser:
+        threading.Timer(0.5, webbrowser.open, args=(url,)).start()
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()

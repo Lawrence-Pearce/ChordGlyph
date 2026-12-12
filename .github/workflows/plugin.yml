@@ -1,0 +1,89 @@
+name: Plugin
+
+# Builds chord_player for every target in plugin/targets.txt, against both
+# the Rockbox release (stable) and the pinned daily commit.
+
+on:
+  push:
+    branches: [main]
+    paths: ["plugin/**", ".github/workflows/plugin.yml", ".github/scripts/**"]
+  pull_request:
+    paths: ["plugin/**", ".github/workflows/plugin.yml", ".github/scripts/**"]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.targets.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: targets
+        run: echo "targets=$(grep -v '^#' plugin/targets.txt | grep . | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+
+  # The ARM cross-compiler takes 30-60 minutes to build, so it's cached,
+  # keyed on the exact rockboxdev.sh that builds it. 4.0 uses gcc 4.9.4,
+  # daily gcc 9.5: each gets its own toolchain, built in an older Debian
+  # for 4.0 because its gcc predates current host compilers.
+  toolchain:
+    strategy:
+      matrix:
+        include:
+          - kind: stable
+            image: debian:bullseye
+          - kind: daily
+            image: debian:bookworm
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/scripts/rockbox-deps.sh
+      - run: .github/scripts/fetch-rockbox.sh ${{ matrix.kind }} /tmp/rockbox
+      - id: key
+        run: |
+          echo "key=rbdev-${{ matrix.kind }}-${{ matrix.image }}-$(sha256sum /tmp/rockbox/tools/rockboxdev.sh | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: /opt/rbdev
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          cd /tmp/rockbox/tools
+          RBDEV_PREFIX=/opt/rbdev MAKEFLAGS="-j$(nproc)" ./rockboxdev.sh --target=a
+
+  build:
+    needs: [setup, toolchain]
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [stable, daily]
+        target: ${{ fromJSON(needs.setup.outputs.targets) }}
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ${{ matrix.kind == 'stable' && 'debian:bullseye' || 'debian:bookworm' }}
+    container: ${{ matrix.kind == 'stable' && 'debian:bullseye' || 'debian:bookworm' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/scripts/rockbox-deps.sh
+      - run: .github/scripts/fetch-rockbox.sh ${{ matrix.kind }} /tmp/rockbox
+      - id: key  # same key as the toolchain job
+        run: echo "key=rbdev-${{ matrix.kind }}-$IMAGE-$(sha256sum /tmp/rockbox/tools/rockboxdev.sh | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: /opt/rbdev
+          key: ${{ steps.key.outputs.key }}
+          fail-on-cache-miss: true
+      - run: |
+          export PATH="/opt/rbdev/bin:$PATH"
+          ROCKBOX_SRC=/tmp/rockbox plugin/build.sh ${{ matrix.kind }} ${{ matrix.target }} dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-${{ matrix.kind }}-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error

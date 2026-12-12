@@ -1,0 +1,55 @@
+name: Bump daily Rockbox
+
+# Monthly: try the latest Rockbox commit and, if the plugin still builds,
+# open a PR moving DAILY_REF to it.
+
+on:
+  schedule:
+    - cron: "0 4 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/scripts/rockbox-deps.sh
+      - id: latest
+        run: |
+          sha=$(git ls-remote https://github.com/Rockbox/rockbox.git refs/heads/master | cut -f1)
+          . plugin/rockbox-refs.env
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          [ "$sha" != "$DAILY_REF" ] && echo "changed=true" >> "$GITHUB_OUTPUT" || true
+      - if: steps.latest.outputs.changed == 'true'
+        run: sed -i "s/^DAILY_REF=.*/DAILY_REF=${{ steps.latest.outputs.sha }}/" plugin/rockbox-refs.env
+      - if: steps.latest.outputs.changed == 'true'
+        run: .github/scripts/fetch-rockbox.sh daily /tmp/rockbox
+      - if: steps.latest.outputs.changed == 'true'
+        id: key
+        run: echo "key=rbdev-daily-debian:bookworm-$(sha256sum /tmp/rockbox/tools/rockboxdev.sh | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - if: steps.latest.outputs.changed == 'true'
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: /opt/rbdev
+          key: ${{ steps.key.outputs.key }}
+      - if: steps.latest.outputs.changed == 'true' && steps.cache.outputs.cache-hit != 'true'
+        run: cd /tmp/rockbox/tools && RBDEV_PREFIX=/opt/rbdev MAKEFLAGS="-j$(nproc)" ./rockboxdev.sh --target=a
+      - if: steps.latest.outputs.changed == 'true'
+        run: PATH="/opt/rbdev/bin:$PATH" ROCKBOX_SRC=/tmp/rockbox plugin/build.sh daily ipod4g dist
+      - if: steps.latest.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: bump-daily-rockbox
+          commit-message: "Pin daily Rockbox to ${{ steps.latest.outputs.sha }}"
+          title: "Pin daily Rockbox to ${{ steps.latest.outputs.sha }}"
+          add-paths: plugin/rockbox-refs.env
+          body: |
+            The plugin builds for ipod4g against the latest Rockbox master.
+            PRs opened by this workflow don't start other workflows, so close
+            and reopen this PR to run the full target matrix before merging.

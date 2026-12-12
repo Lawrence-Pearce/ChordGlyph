@@ -71,7 +71,8 @@ class Progress:
     def close(self, stopped=False):
         """Finish the line and print a summary."""
         elapsed = time.perf_counter() - self.start
-        summary = f"Done {self.done} file{'s' if self.done != 1 else ''} in {format_duration(elapsed)}"
+        plural = "s" if self.done != 1 else ""
+        summary = f"Done {self.done} file{plural} in {format_duration(elapsed)}"
         if self.failed:
             summary += f", {self.failed} failed"
         if stopped:

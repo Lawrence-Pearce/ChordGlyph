@@ -37,6 +37,7 @@ if TYPE_CHECKING:                       # only the type checker sees these
 CHORD_MODEL: ChordModel | None = None
 BEAT_MODEL: Audio2Beats | None = None
 CONFIG: Config | None = None
+MODEL_KEY = None    # settings the loaded models were built with
 
 QUALITY = {} # harte notation quality converter mapping
 
@@ -172,7 +173,7 @@ def make_chord_cells(raw_chords, beats, beats_per_bar):
     if not cells:
         raise ChordBoxError("no chords found (try a lower --confidence-threshold)")
 
-    cell_width = max(len(l) for _, l in cells)
+    cell_width = max(len(label) for _, label in cells)
 
     if CONFIG.repeat_chord_names:
         cells = replace_filler(cells, beats_per_bar)
@@ -422,7 +423,7 @@ def _resolve_device(torch):
 def init_worker(cfg: Config | None = None):
     """Load the models. Spawned pool workers start with fresh globals, so
     they get the config passed in and set it up here."""
-    global CHORD_MODEL, BEAT_MODEL
+    global CHORD_MODEL, BEAT_MODEL, MODEL_KEY
     if cfg is not None:
         misc_init(cfg)
 
@@ -440,6 +441,7 @@ def init_worker(cfg: Config | None = None):
     CHORD_MODEL = crema.models.chord.ChordModel()
     BEAT_MODEL = Audio2Beats(checkpoint_path=CONFIG.beat_checkpoint,
                              device=_resolve_device(torch), dbn=CONFIG.dbn)
+    MODEL_KEY = _model_key()
 
     if CONFIG.verbosity < 2:
         # startup is over: hide per-file output that would break the progress line
@@ -447,6 +449,18 @@ def init_worker(cfg: Config | None = None):
         tf.keras.utils.disable_interactive_logging()  # Keras bar on every predict
         tf.get_logger().setLevel("ERROR")
         warnings.simplefilter("ignore")               # e.g. librosa FutureWarning
+
+
+def _model_key():
+    return (CONFIG.beat_checkpoint, CONFIG.device, CONFIG.dbn, _torch_threads())
+
+
+def ensure_models(listener=None):
+    """Load the models unless this process already has them with the same
+    settings (the GUI runs many jobs in one process)."""
+    if CHORD_MODEL is None or BEAT_MODEL is None or MODEL_KEY != _model_key():
+        _report(listener, "Loading models...")
+        init_worker()
 
 
 def download_models():
@@ -483,6 +497,7 @@ def reformat_all(listener=None, stop=None):
     cache_paths = find_cache_files(CONFIG.input_dir)
     if not cache_paths:
         _report(listener, "Nothing to reformat: no cached results found")
+        _emit_empty_done(listener)
         return
 
     progress = Progress(len(cache_paths), listener=listener)
@@ -498,12 +513,21 @@ def reformat_all(listener=None, stop=None):
             error = str(e)
         except Exception as e:
             error = repr(e)
-        progress.update(_progress_name(cache_path), error, None if error else output)
+        # name it like the song: <album dir>/<song name>, not the cache file
+        song = os.path.join(os.path.dirname(os.path.dirname(cache_path)),
+                            os.path.splitext(os.path.basename(cache_path))[0])
+        progress.update(_progress_name(song), error, None if error else output)
     progress.close()
 
 
 def _progress_name(file_path):
     return os.path.relpath(file_path, CONFIG.input_dir)
+
+
+def _emit_empty_done(listener):
+    if listener is not None:
+        listener({"type": "done", "done": 0, "failed": 0, "total": 0,
+                  "elapsed": 0, "stopped": False})
 
 
 def _report(listener, text):
@@ -538,9 +562,7 @@ def run_jobs(listener=None, stop=None):
                                    report=lambda t: _report(listener, t))
     if not music_files:
         _report(listener, "Nothing to do: no new songs found")
-        if listener is not None:
-            listener({"type": "done", "done": 0, "failed": 0, "total": 0,
-                      "elapsed": 0, "stopped": False})
+        _emit_empty_done(listener)
         return
 
     all_cached = not CONFIG.reinfer and all(existing_cache(f) for f in music_files)
@@ -551,8 +573,7 @@ def run_jobs(listener=None, stop=None):
     with _timing_log() as log:
         if all_cached or not CONFIG.use_pool:
             if not all_cached:      # otherwise the models are never needed
-                _report(listener, "Loading models...")
-                init_worker()
+                ensure_models(listener)
             # timer starts after model loading, so it doesn't skew the ETA
             progress = Progress(len(music_files), listener=listener)
             for f in music_files:

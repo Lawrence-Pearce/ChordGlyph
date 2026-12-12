@@ -1,0 +1,50 @@
+name: Generator
+
+on:
+  push:
+    branches: [main]
+    paths: ["generator/**", ".github/workflows/generator.yml"]
+  pull_request:
+    paths: ["generator/**", ".github/workflows/generator.yml"]
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"   # weekly: catch upstream wheels disappearing
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: generator
+
+jobs:
+  # Fast: lint + unit tests. The tests need only numpy, not the models.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uvx ruff check src tests
+      - run: uv lock --check
+      - run: uv run --isolated --no-project --python 3.11 --with "numpy>=1.26,<2" --with pytest python -m pytest -q
+        env:
+          PYTHONPATH: src
+
+  # Slow: exactly what the installers do, on every OS, then a real model run.
+  install:
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen --extra cpu --no-dev
+      - run: uv run --no-sync chordbox-cli --download-models
