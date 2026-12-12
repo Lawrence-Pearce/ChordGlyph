@@ -39,7 +39,7 @@ chordglyph = "chordglyph.__main__:main"
 chordglyph-cli = "chordglyph.cli:main"
 
 [project.urls]
-Homepage = "https://lawrencepearce.au/projects/chordbox/"
+Homepage = "https://lawrencepearce.au/projects/chordglyph/"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8"]

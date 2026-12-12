@@ -15,6 +15,9 @@ shows them in time with the song on an old iPod or Sansa running
 phone, no chord website and no subscription: just the player you already
 have.
 
+The story of why it exists and how it works is on my site:
+[teaching a 2004 iPod to read chords](https://lawrencepearce.au/projects/chordglyph/).
+
 https://github.com/user-attachments/assets/f5476604-afe6-4e0a-a21d-766b880d12b5
 
 
@@ -159,7 +162,7 @@ Still stuck? [Open an issue](https://github.com/Lawrence-Pearce/ChordGlyph/issue
 - [The `.chord` format](docs/chord-format.md), to write or fix charts by hand
 - [Example chart](examples/whatdoyousee/) for the song in the demo
 - [Building from source](docs/building.md) and [contributing](CONTRIBUTING.md)
-- [The write-up](https://lawrencepearce.au/projects/chordbox/): why this
+- [The write-up](https://lawrencepearce.au/projects/chordglyph/): why this
   exists and how it was made
 
 ## Credits
