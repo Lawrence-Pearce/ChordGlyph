@@ -8,10 +8,46 @@ $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Dest = Join-Path $env:LOCALAPPDATA 'ChordGlyph'
 $Extra = if ($Gpu) { 'gpu' } else { 'cpu' }
 
-function Say($text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
+# uv and Python print UTF-8; without this PowerShell 5 reads it as the old code page
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
+
+$Log = Join-Path $Dest 'install.log'
+$IssuesUrl = 'https://github.com/Lawrence-Pearce/ChordGlyph/issues'
+
+# Everything shown in this window also goes to install.log. Programs' output
+# only reaches the log when piped through Invoke-Logged below.
+New-Item -ItemType Directory -Force -Path $Dest | Out-Null
+try { Start-Transcript -Path $Log -Force | Out-Null } catch { $Log = $null }
+
+function Say($text) { Write-Host "`n==> [$(Get-Date -Format 'HH:mm:ss')] $text" -ForegroundColor Cyan }
 function Fail($text) {
     Write-Host "`nSorry, the install stopped: $text" -ForegroundColor Red
+    if ($Log) { Write-Host "A log of everything above is in: $Log" }
+    # PRERELEASE: remove this note at release
+    Write-Host @"
+
+ChordGlyph is still pre-release, so some computers aren't tested yet. Please
+open an issue at $IssuesUrl
+and attach install.log (it shows your Windows version and folder names, but
+nothing else about you or your music).
+"@ -ForegroundColor Yellow
+    # END PRERELEASE
+    if ($Log) { try { Stop-Transcript | Out-Null } catch {} }
     exit 1
+}
+# Any error not handled below still stops the install with a message and a log
+trap { Fail "unexpected error: $_`n$($_.ScriptStackTrace)" }
+
+# Run a program, show and log its output, and return its exit code.
+function Invoke-Logged([string]$Exe, [string[]]$Arguments) {
+    Write-Host "> $Exe $($Arguments -join ' ')" -ForegroundColor DarkGray
+    $previous = $ErrorActionPreference
+    # PowerShell 5 turns a program's stderr lines into errors once they are
+    # redirected: with 'Stop' the first warning would end the install
+    $ErrorActionPreference = 'Continue'
+    try { & $Exe @Arguments 2>&1 | ForEach-Object { Write-Host "$_" } }
+    finally { $ErrorActionPreference = $previous }
+    return $LASTEXITCODE
 }
 
 if (-not (Test-Path (Join-Path $Here 'app'))) {
@@ -26,6 +62,16 @@ need). On a normal connection that takes 5 to 20 minutes.
 It installs to: $Dest
 "@
 
+Say 'About this computer (for the log)'
+$os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
+Write-Host "Windows: $($os.Caption) $($os.Version) ($env:PROCESSOR_ARCHITECTURE)"
+Write-Host "PowerShell: $($PSVersionTable.PSVersion)"
+Write-Host "Installer folder: $Here"
+Write-Host "Install folder: $Dest"
+if ($Dest -match '[^\x00-\x7F]') { Write-Host 'Note: the install folder has non-ASCII characters in it.' }
+$drive = Get-PSDrive -Name $Dest.Substring(0, 1) -ErrorAction SilentlyContinue
+if ($drive) { Write-Host ("Free space on {0}: {1:N1} GB" -f $drive.Name, ($drive.Free / 1GB)) }
+
 # 1. uv: fetches the right Python and all the libraries for us
 $uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
 $localUv = Join-Path $env:USERPROFILE '.local\bin\uv.exe'
@@ -38,22 +84,27 @@ if (-not $uv) {
     $uv = $localUv
     if (-not (Test-Path $uv)) { Fail "uv didn't install." }
 }
+Write-Host "uv: $uv ($(& $uv --version 2>&1))"
 
 # 2. Copy the app and install its libraries
 Say 'Copying ChordGlyph'
-New-Item -ItemType Directory -Force -Path $Dest | Out-Null
 $app = Join-Path $Dest 'app'
 if (Test-Path $app) { Remove-Item -Recurse -Force $app }
 Copy-Item -Recurse (Join-Path $Here 'app') $app
 Set-Location $app
 
 Say 'Downloading libraries (this is the long bit)'
-& $uv sync --frozen --no-dev --extra $Extra --python 3.11
-if ($LASTEXITCODE -ne 0) { Fail 'downloading libraries failed. Check your connection and run the installer again.' }
+Write-Host 'It can sit quietly for several minutes before printing anything.'
+$code = Invoke-Logged $uv @('sync', '--frozen', '--no-dev', '--extra', $Extra, '--python', '3.11')
+if ($code -ne 0) { Fail "downloading libraries failed (exit code $code). Check your connection and run the installer again." }
 
 Say 'Downloading the models'
-& $uv run --no-sync chordglyph-cli --download-models
-if ($LASTEXITCODE -ne 0) { Fail "the models didn't download." }
+# Show the libraries' own output and a trace on a native crash: the log needs them
+$env:PYTHONFAULTHANDLER = '1'
+$env:PYTHONUNBUFFERED = '1'
+$env:PYTHONUTF8 = '1'
+$code = Invoke-Logged $uv @('run', '--no-sync', 'chordglyph-cli', '--download-models', '--verbosity', '2')
+if ($code -ne 0) { Fail "the models didn't download (exit code $code)." }
 
 # 3. Launcher and shortcuts
 $launcher = Join-Path $Dest 'ChordGlyph.bat'
@@ -92,3 +143,4 @@ pause
 Say 'All done!'
 Write-Host 'Open ChordGlyph from your Desktop or the Start menu.'
 Write-Host "To remove it later, run: $uninstall"
+if ($Log) { Write-Host "The install log is in: $Log"; Stop-Transcript | Out-Null }

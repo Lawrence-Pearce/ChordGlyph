@@ -477,18 +477,59 @@ def ensure_models(listener=None):
         init_worker()
 
 
+def _log_environment():
+    """Print what an install bug report needs: versions, paths and devices."""
+    import platform
+    from importlib import metadata
+
+    _stderr(f"  Python {platform.python_version()} at {sys.executable}")
+    _stderr(f"  System: {platform.platform()} ({platform.machine()})")
+    home = str(Path.home())
+    _stderr(f"  Home folder: {home}"
+            + ("" if home.isascii() else "  (contains non-ASCII characters)"))
+    for package in ("numpy", "torch", "tensorflow", "crema", "beat_this",
+                    "librosa", "soundfile"):
+        try:
+            version = metadata.version(package)
+        except metadata.PackageNotFoundError:
+            version = "not installed"
+        _stderr(f"  {package}: {version}")
+    _stderr(f"  Settings: beat_checkpoint={CONFIG.beat_checkpoint} "
+            f"device={CONFIG.device} dbn={CONFIG.dbn}")
+
+
 def download_models():
     """Load both models once (downloading the beat checkpoint if needed) and
-    run them on a second of silence, to prove the install works."""
+    run them on a few seconds of tone, to prove the install works. Each step
+    is named as it starts, so a failure says where it happened."""
+    import faulthandler
+    if sys.stderr:
+        faulthandler.enable()   # a crash in native code still leaves a trace
+
     _stderr("Downloading and checking models (first time only)...")
+    _log_environment()
     sr = 22050
     t = np.arange(sr * 3) / sr
     tone = (0.1 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
-    # TensorFlow prints alarming-looking GPU notes even when all is well
-    with silence_fds() if CONFIG.verbosity < 2 else nullcontext():
-        init_worker()
-        BEAT_MODEL(tone, sr)
-        CHORD_MODEL.predict(y=tone, sr=sr)
+
+    steps = [
+        ("Loading the models (the beat model downloads the first time)", init_worker),
+        ("Testing the beat model", lambda: BEAT_MODEL(tone, sr)),
+        ("Testing the chord model", lambda: CHORD_MODEL.predict(y=tone, sr=sr)),
+    ]
+    for name, step in steps:
+        _stderr(f"[{time.strftime('%H:%M:%S')}] {name}...")
+        start = time.perf_counter()
+        try:
+            # TensorFlow prints alarming-looking GPU notes even when all is well
+            with silence_fds() if CONFIG.verbosity < 2 else nullcontext():
+                step()
+        except BaseException:
+            _stderr(f"Model check failed at: {name}"
+                    + ("" if CONFIG.verbosity >= 2 else
+                       " (run with --verbosity 2 to see the libraries' own output)"))
+            raise
+        _stderr(f"  done in {time.perf_counter() - start:.1f} s")
     _stderr("Models ready.")
 
 

@@ -17,8 +17,36 @@ else
     DEST="${XDG_DATA_HOME:-$HOME/.local/share}/chordglyph"
 fi
 
-say() { printf '\n==> %s\n' "$*"; }
-fail() { printf '\nSorry, the install stopped: %s\n' "$*" >&2; exit 1; }
+LOG="$DEST/install.log"
+ISSUES_URL=https://github.com/Lawrence-Pearce/ChordGlyph/issues
+
+# Run the whole install again with its output going to the screen and to
+# install.log. sh has no pipefail, so the exit code comes back through a file.
+if [ -z "${CHORDGLYPH_INSTALL_LOGGING:-}" ]; then
+    mkdir -p "$DEST"
+    STATUS="$DEST/.install-status"
+    rm -f "$STATUS"
+    { CHORDGLYPH_INSTALL_LOGGING=1 sh "$HERE/$(basename "$0")" "$@"; echo $? > "$STATUS"; } 2>&1 | tee "$LOG"
+    CODE=$(cat "$STATUS" 2>/dev/null || echo 1)
+    rm -f "$STATUS"
+    exit "$CODE"
+fi
+
+say() { printf '\n==> [%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
+fail() {
+    printf '\nSorry, the install stopped: %s\n' "$*"
+    printf 'A log of everything above is in: %s\n' "$LOG"
+    # PRERELEASE: remove this note at release
+    cat <<NOTE
+
+ChordGlyph is still pre-release, so some computers aren't tested yet. Please
+open an issue at $ISSUES_URL
+and attach install.log (it shows your system version and folder names, but
+nothing else about you or your music).
+NOTE
+    # END PRERELEASE
+    exit 1
+}
 
 [ -d "$HERE/app" ] || fail "the 'app' folder is missing. Unzip the whole download first."
 
@@ -29,6 +57,17 @@ This downloads about 1.3 GB (the music-listening models and the bits they
 need). On a normal connection that takes 5 to 20 minutes.
 It installs to: $DEST
 MSG
+
+say "About this computer (for the log)"
+echo "System: $(uname -srm)"
+if [ "$(uname)" = Darwin ]; then
+    echo "macOS: $(sw_vers -productVersion 2>/dev/null || echo unknown)"
+elif [ -r /etc/os-release ]; then
+    echo "Distribution: $(. /etc/os-release && echo "${PRETTY_NAME:-unknown}")"
+fi
+echo "Installer folder: $HERE"
+echo "Install folder: $DEST"
+echo "Free space: $(df -h "$DEST" 2>/dev/null | awk 'NR==2 {print $4}')"
 
 # 1. uv: fetches the right Python and all the libraries for us
 UV=$(command -v uv 2>/dev/null || true)
@@ -45,6 +84,7 @@ if [ -z "$UV" ]; then
     UV="$HOME/.local/bin/uv"
     [ -x "$UV" ] || fail "uv didn't install. Check your internet connection and try again."
 fi
+echo "uv: $UV ($("$UV" --version 2>&1))"
 
 # 2. Copy the app and install its libraries
 say "Copying ChordGlyph"
@@ -53,11 +93,15 @@ rm -rf "$DEST/app"
 cp -R "$HERE/app" "$DEST/app"
 
 say "Downloading libraries (this is the long bit)"
+echo "It can sit quietly for several minutes before printing anything."
 cd "$DEST/app"
-"$UV" sync --frozen --no-dev --extra "$EXTRA" --python 3.11 || fail "downloading libraries failed. Check your internet connection and run the installer again; it carries on where it left off."
+"$UV" sync --frozen --no-dev --extra "$EXTRA" --python 3.11 || fail "downloading libraries failed (exit code $?). Check your internet connection and run the installer again; it carries on where it left off."
 
 say "Downloading the models"
-"$UV" run --no-sync chordglyph-cli --download-models || fail "the models didn't download."
+# Show the libraries' own output and a trace on a native crash: the log needs them
+PYTHONFAULTHANDLER=1 PYTHONUNBUFFERED=1 \
+    "$UV" run --no-sync chordglyph-cli --download-models --verbosity 2 \
+    || fail "the models didn't download (exit code $?)."
 
 # 3. Launcher and shortcut
 cat > "$DEST/chordglyph" <<LAUNCH
@@ -103,3 +147,4 @@ chmod +x "$DEST/uninstall.sh"
 say "All done!"
 echo "Open $WHERE."
 echo "To remove it later, run: sh \"$DEST/uninstall.sh\""
+echo "The install log is in: $LOG"

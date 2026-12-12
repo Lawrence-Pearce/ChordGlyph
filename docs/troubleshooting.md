@@ -2,6 +2,29 @@
 
 ## Installing
 
+### The install log
+
+Each run of the installer writes everything it shows to `install.log`:
+
+- **Windows:** `%LOCALAPPDATA%\ChordGlyph\install.log`
+- **Mac:** `~/Library/Application Support/ChordGlyph/install.log`
+- **Linux:** `~/.local/share/chordglyph/install.log`
+
+It contains your system version, folder names and the installer's output,
+nothing about your music. Attach it if you
+[open an issue](https://github.com/Lawrence-Pearce/ChordGlyph/issues).
+
+<!-- PRERELEASE: remove this note at release -->
+ChordGlyph is still pre-release and hasn't been tested on many computers.
+If the installer fails, an issue with the log attached is the quickest way
+to get it fixed.
+<!-- END PRERELEASE -->
+
+**"the models didn't download"**
+The log shows which step failed (loading, then testing each model) and the
+error. Run the installer again in case it was the connection; if it fails
+the same way, open an issue with the log.
+
 **"Windows protected your PC" / "unidentified developer"**
 The installers aren't signed. See [install.md](install.md#security-warnings).
 
