@@ -559,20 +559,20 @@ a:hover {
   text-transform: uppercase;
 }
 
-/* Colour chip in the sheet's corner: the stripes in place of the booklet's */
-.doc-chip {
-  display: flex;
-  gap: 3px;
+/* The page marker, as on the site: turquoise, azure, cobalt, ink */
+.chip {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 64px;
+  height: 16px;
+  background: linear-gradient(
+    to right,
+    var(--turquoise) 0 25%,
+    var(--azure) 0 50%,
+    var(--cobalt) 0 75%,
+    var(--ink) 0
+  );
 }
-.doc-chip span {
-  width: 10px;
-  height: 22px;
-  transform: skewX(-22.75deg);
-  transform-origin: bottom;
-}
-.doc-chip span:nth-child(1) { background: var(--turquoise); }
-.doc-chip span:nth-child(2) { background: var(--azure); }
-.doc-chip span:nth-child(3) { background: var(--cobalt); }
 
 .run-controls {
   display: flex;
