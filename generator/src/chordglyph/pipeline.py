@@ -12,7 +12,6 @@ import csv
 import json
 import multiprocessing
 import os
-import pickle
 import sys
 import time
 import warnings
@@ -46,7 +45,6 @@ MODEL_KEY = None    # settings the loaded models were built with
 # listening to every song again.
 CACHE_VERSION = 2
 CACHE_EXT = ".json"
-LEGACY_CACHE_EXT = ".pkl"   # version 1 caches, read once and converted
 
 
 class ChordGlyphError(Exception):
@@ -276,8 +274,7 @@ def _song_state(file_path, cfg):
     layout can be redone without listening) or 'uncached' (a chart only)."""
     if not os.path.exists(_chart_path(file_path, cfg)):
         return "new"
-    if any(os.path.exists(_cache_path(file_path, cfg, ext))
-           for ext in (CACHE_EXT, LEGACY_CACHE_EXT)):
+    if os.path.exists(_cache_path(file_path, cfg, CACHE_EXT)):
         return "cached"
     return "uncached"
 
@@ -362,12 +359,9 @@ def generate_cache_path(music_file_path, ext=CACHE_EXT):
 
 
 def existing_cache(music_file_path):
-    """Path of this song's cache (current or legacy format), or None."""
-    for ext in (CACHE_EXT, LEGACY_CACHE_EXT):
-        path = generate_cache_path(music_file_path, ext)
-        if os.path.exists(path):
-            return path
-    return None
+    """Path of this song's cache, or None."""
+    path = generate_cache_path(music_file_path, CACHE_EXT)
+    return path if os.path.exists(path) else None
 
 
 def chord_path_from_cache(cache_path):
@@ -401,39 +395,17 @@ def save_cache(cache_path, data):
 
 
 def load_cache(cache_path):
-    """Load cached inference results, converting a legacy pickle cache to
-    JSON. Raises DamagedCacheError if the file can't be used."""
+    """Load cached inference results. Raises DamagedCacheError if the file
+    can't be used."""
     try:
-        if cache_path.endswith(LEGACY_CACHE_EXT):
-            return _migrate_legacy_cache(cache_path)
         data = json.loads(Path(cache_path).read_text(encoding="utf-8"))
-    except (ValueError, KeyError, TypeError, EOFError, pickle.UnpicklingError) as e:
+    except ValueError as e:
         # JSONDecodeError and UnicodeDecodeError are ValueErrors
         raise DamagedCacheError("its saved results are damaged") from e
     if (not isinstance(data, dict) or data.get("version") != CACHE_VERSION
             or not all(isinstance(data.get(key), list)
                        for key in ("beats", "downbeats", "chords"))):
         raise DamagedCacheError("its saved results are damaged or from another version")
-    return data
-
-
-def _migrate_legacy_cache(pkl_path):
-    """Read a version 1 cache (pickle, from before the public release) and
-    save it as JSON next to it. Pickles can run code when loaded, so this is
-    only for caches you made yourself; delete .pkl files you didn't."""
-    with open(pkl_path, "rb") as f:
-        old = pickle.load(f)  # noqa: S301 - see docstring
-    if not isinstance(old, dict) or old.get("version") != 1:
-        raise ValueError(f"unsupported cache format in {pkl_path}")
-    data = {
-        "version": CACHE_VERSION,
-        "beats": [float(b) for b in old["beats"]],
-        "downbeats": [float(b) for b in old["downbeats"]],
-        "chords": [[float(s), float(e), str(v), None if c is None else float(c)]
-                   for s, e, v, c in old["chords"]],
-        "meta": dict(old.get("meta", {})),
-    }
-    save_cache(pkl_path[: -len(LEGACY_CACHE_EXT)] + CACHE_EXT, data)
     return data
 
 
@@ -687,18 +659,14 @@ def download_models():
 
 # run functions
 def find_cache_files(directory):
-    """Return a sorted list of every cache file under `directory`, preferring
-    the JSON cache when a song has both it and a legacy pickle."""
-    caches = {}
-    for current_folder, _subfolders, file_names in os.walk(directory):
-        if os.path.basename(current_folder) != CONFIG.cache_folder:
-            continue
-        for file_name in file_names:
-            stem, ext = os.path.splitext(file_name)
-            key = os.path.join(current_folder, stem)
-            if ext == CACHE_EXT or (ext == LEGACY_CACHE_EXT and key not in caches):
-                caches[key] = os.path.join(current_folder, file_name)
-    return sorted(caches.values())
+    """Return a sorted list of every cache file under `directory`."""
+    return sorted(
+        os.path.join(current_folder, file_name)
+        for current_folder, _subfolders, file_names in os.walk(directory)
+        if os.path.basename(current_folder) == CONFIG.cache_folder
+        for file_name in file_names
+        if os.path.splitext(file_name)[1] == CACHE_EXT
+    )
 
 
 def reformat_all(listener=None, stop=None):
