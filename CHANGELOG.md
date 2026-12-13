@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## v0.2.0 (13 December 2026)
+
+Coming from v0.1.0? Update by hand this once: download this release and
+run its installer, the same way as the first time. From v0.2.0 on, the
+window tells you when a new version is out and updates itself when you
+press **Update**. The chord player hasn't changed, so you don't need to
+reinstall it on your player.
 
 - The window says when a new version is out, with **What's new** and an
   **Update** button. Nothing downloads until you press it, the check runs

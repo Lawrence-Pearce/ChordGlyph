@@ -1,6 +1,6 @@
 [project]
 name = "chordglyph"
-version = "0.1.0"
+version = "0.2.0"
 description = "Write beat-aligned .chord charts for your music, for the ChordGlyph Rockbox plugin."
 readme = "README.md"
 license = "GPL-2.0-or-later"
