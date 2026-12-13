@@ -129,7 +129,8 @@ def test_relayout_of_cached_charts_never_loads_models(configure, tmp_path, monke
     assert [(e["name"], e["reused"], e["error"]) for e in files] == [
         (os.path.join("Album", "cached.mp3"), True, "")]
     assert events[-1]["type"] == "done"
-    assert (album / "Chords" / "cached.chord").read_text(encoding="utf-8-sig").startswith("[00:00.00]")
+    chart = (album / "Chords" / "cached.chord").read_text(encoding="utf-8-sig")
+    assert chart.startswith("[00:00.00]")
 
 
 def test_cached_charts_come_before_loading_models(configure, tmp_path, monkeypatch):
