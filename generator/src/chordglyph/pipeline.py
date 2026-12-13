@@ -7,10 +7,12 @@ the models.
 
 from __future__ import annotations
 
+import bisect
 import csv
 import json
 import multiprocessing
 import os
+import pickle
 import sys
 import time
 import warnings
@@ -39,8 +41,6 @@ BEAT_MODEL: Audio2Beats | None = None
 CONFIG: Config | None = None
 MODEL_KEY = None    # settings the loaded models were built with
 
-QUALITY = {} # harte notation quality converter mapping
-
 CACHE_VERSION = 2   # bump if the layout of the cached dict changes
 CACHE_EXT = ".json"
 LEGACY_CACHE_EXT = ".pkl"   # version 1 caches, read once and converted
@@ -51,6 +51,16 @@ CHART_TRUNCATED_NOTE = "only the first 99:59 is charted (the player can't show m
 
 class ChordGlyphError(Exception):
     """A per-file problem worth showing to the user as-is."""
+
+
+class DamagedCacheError(ChordGlyphError):
+    """A song's saved results can't be read (cut short, edited by hand, or
+    from a version of ChordGlyph that saved them differently)."""
+
+
+class NeedsListening(Exception):
+    """Raised instead of listening, when listening isn't allowed (the models
+    aren't loaded yet): the song goes in the queue for listening instead."""
 
 
 # inference: raw model output only, no formatting, so it can be cached
@@ -105,10 +115,6 @@ def extract_chords(raw_chords, cfg=None):
 
 # output formatting functions
 
-def get_median_difference_beats(beats):
-    differences = np.diff(beats)
-    return np.median(differences)
-
 def compact_chord(harte, cfg=None):
     """Compact harte notation"""
     cfg = cfg or CONFIG
@@ -127,6 +133,13 @@ def compact_chord(harte, cfg=None):
 def format_chords(data, cfg=None, report=None):
     """Turn cached inference results into the text of a .chord file.
 
+    The chart is built on the beat grid: every cell is one beat (or a
+    fraction of one, with subdivisions) and holds the chord sounding at its
+    middle. Lines start on the song's downbeats, so each bar begins a new
+    line wherever the beat tracker found it, and a bar is split into lines
+    of `beats_per_bar` cells (one bar a line at subdivisions 1, half a bar
+    at 2). Beats before the first downbeat (a pickup) get a shorter line.
+
     A chart that would run past the player's 99:59 stops there; `report`
     (default: stderr) is told why, so the caller can log it for the song.
     """
@@ -136,17 +149,96 @@ def format_chords(data, cfg=None, report=None):
 
     if len(beats) < 2:
         raise ChordGlyphError("couldn't find a beat (too short, silent, or no rhythm)")
+    beat_length = float(np.median(np.diff(beats)))
+    if not beat_length > 0:
+        raise ChordGlyphError("couldn't work out the beat length")
 
     _, beats_per_bar = get_time_sig(beats, downbeats)
+    bar_starts = _downbeat_indexes(beats, downbeats)
 
     if cfg.subdivisions > 1:
-    # High division will give better accuracy at the cost of wasted space
+        # High division will give better accuracy at the cost of wasted space
         idx = np.arange(len(beats))
         idx_fine = np.linspace(0, len(beats) - 1, (len(beats) - 1) * cfg.subdivisions + 1)
+        beats = np.interp(idx_fine, idx, beats)
+        bar_starts = [i * cfg.subdivisions for i in bar_starts]
 
-        beats =  np.interp(idx_fine, idx, beats)
+    segments = extract_chords(data["chords"], cfg)
+    if not segments:
+        raise ChordGlyphError("no chords found (try a lower --confidence-threshold)")
 
-    return make_chord_cells(data["chords"], beats, beats_per_bar, cfg, report)
+    # no cells after the music ends (the beat list often ends on its last beat)
+    song_end = max(chord[1] for chord in data["chords"])
+    beats = beats[beats < song_end - 1e-6]
+    if len(beats) == 0:
+        raise ChordGlyphError("couldn't find a beat (too short, silent, or no rhythm)")
+    cell_length = beat_length / cfg.subdivisions
+    ends = np.append(beats[1:], beats[-1] + cell_length)
+    labels = _cell_labels(segments, (beats + ends) / 2)
+    lines = _line_spans(len(beats), bar_starts, beats_per_bar)
+    # the player reads at most two minute digits: stop at 99:59
+    cut = next((i for i, (first, _) in enumerate(lines)
+                if beats[first] >= PLAYER_TIME_LIMIT), len(lines))
+    if cut < len(lines):
+        (report or _stderr)(CHART_TRUNCATED_NOTE)
+        lines = lines[:cut]
+    return _write_lines(beats, labels, lines, cfg.repeat_chord_names)
+
+
+def _downbeat_indexes(beats, downbeats):
+    """The beat each downbeat falls on, in order, without repeats."""
+    if len(downbeats) == 0:
+        return []
+    nearest = np.abs(beats[:, None] - downbeats[None, :]).argmin(axis=0)
+    return sorted({int(i) for i in nearest})
+
+
+def _cell_labels(segments, middles):
+    """The chord name for every cell: the chord sounding at the cell's
+    middle, or "%" while the chord before it is still playing. A cell no
+    chord covers (a gap left by the confidence setting) carries on the
+    chord before it; before the first chord it is "N"."""
+    starts = [seg[0] for seg in segments]
+    labels = []
+    playing = None
+    for middle in middles:
+        i = bisect.bisect_right(starts, middle) - 1
+        chord = segments[i][2] if i >= 0 and middle < segments[i][1] else None
+        if chord is None:
+            chord = playing if playing is not None else "N"
+        labels.append("%" if chord == playing else chord)
+        playing = chord
+    return labels
+
+
+def _line_spans(n_cells, bar_starts, cells_per_line):
+    """(first, last + 1) cell of every line. A line never crosses a bar
+    line, so every downbeat starts a new line."""
+    bounds = sorted({0, *(i for i in bar_starts if 0 < i < n_cells), n_cells})
+    spans = []
+    for start, end in zip(bounds, bounds[1:]):
+        for first in range(start, end, cells_per_line):
+            spans.append((first, min(first + cells_per_line, end)))
+    return spans
+
+
+def _write_lines(times, labels, spans, repeat_chord_names):
+    """The chart text: a time tag, then the line's cells padded to one width."""
+    if repeat_chord_names:
+        labels = list(labels)
+        playing = None
+        starts = {first for first, _ in spans}
+        for i, label in enumerate(labels):
+            if label != "%":
+                playing = label
+            elif i in starts and playing is not None:
+                labels[i] = playing         # name the chord again at each line start
+    width = max(len(label) for label in labels)
+    out = []
+    for first, end in spans:
+        cells = "|".join(f"{label:^{width}s}" for label in labels[first:end])
+        out.append(f"[{format_time(times[first])}] {cells}\n")
+    return "".join(out)
 
 
 def format_time(seconds):
@@ -158,59 +250,9 @@ def format_time(seconds):
     return f"{minutes:02d}:{secs:05.2f}"
 
 
-def chords_to_beats(raw_chords, beat_length, cfg=None):
-    """Yield (time, label) for every beat: the chord, then "%" while it holds."""
-    for start, end, chord, _confidence in extract_chords(raw_chords, cfg):
-        beats_spanned = max(1, int((end - start) // beat_length))
-        yield start, chord
-        for i in range(1, beats_spanned):
-            yield start + i * beat_length, "%"
-
-def replace_filler(cells, beats_per_bar):
-    """Put the chord name again at the start of every bar, replacing %."""
-    chord_name = ""
-    for i in range(len(cells)):
-        if cells[i][1] != "%":
-            chord_name = cells[i][1]
-        if i % beats_per_bar == 0 and chord_name != "":
-            cells[i] = (cells[i][0], chord_name)
-
-    return cells
-
-
-def make_chord_cells(raw_chords, beats, beats_per_bar, cfg=None, report=None):
-    """call chord extract and place chords into cells"""
-    cfg = cfg or CONFIG
-    chords_content = ""
-    beat_length = get_median_difference_beats(beats)
-    if not beat_length > 0:
-        raise ChordGlyphError("couldn't work out the beat length")
-    cells = list(chords_to_beats(raw_chords, beat_length, cfg))
-    if not cells:
-        raise ChordGlyphError("no chords found (try a lower --confidence-threshold)")
-
-    cell_width = max(len(label) for _, label in cells)
-
-    if cfg.repeat_chord_names:
-        cells = replace_filler(cells, beats_per_bar)
-
-    for i in range(0, len(cells), beats_per_bar):
-        bar = cells[i:i + beats_per_bar]
-        bar_start_time = bar[0][0]
-        if bar_start_time >= PLAYER_TIME_LIMIT:
-            (report or _stderr)(CHART_TRUNCATED_NOTE)
-            break
-
-        row = ""
-        for _, label in bar:
-            row += f"{label:^{cell_width}s}|"
-
-        row = row[:-1]
-        chords_content += f"[{format_time(bar_start_time)}] {row}\n"
-    return chords_content
-
 def get_time_sig(beats, downbeats):
-    """Calculates the overall beat. TODO: Make sliding window to deal with meter changes"""
+    """The song's usual number of beats in a bar, from the gaps between
+    downbeats (most common wins). Lines are this many cells long."""
     if len(downbeats) < 2:
         return np.array([], dtype=int), 4      # not enough bars to tell: assume 4/4
     db_idx = np.abs(beats[:, None] - downbeats[None, :]).argmin(axis=0)
@@ -220,7 +262,6 @@ def get_time_sig(beats, downbeats):
     if time_sig_numerator < 1:
         time_sig_numerator = 4
     return beats_per_bar, time_sig_numerator
-
 
 
 # file handling
@@ -369,12 +410,19 @@ def save_cache(cache_path, data):
 
 
 def load_cache(cache_path):
-    """Load cached inference results, converting a legacy pickle cache to JSON."""
-    if cache_path.endswith(LEGACY_CACHE_EXT):
-        return _migrate_legacy_cache(cache_path)
-    data = json.loads(Path(cache_path).read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or data.get("version") != CACHE_VERSION:
-        raise ValueError(f"unsupported cache format in {cache_path}")
+    """Load cached inference results, converting a legacy pickle cache to
+    JSON. Raises DamagedCacheError if the file can't be used."""
+    try:
+        if cache_path.endswith(LEGACY_CACHE_EXT):
+            return _migrate_legacy_cache(cache_path)
+        data = json.loads(Path(cache_path).read_text(encoding="utf-8"))
+    except (ValueError, KeyError, TypeError, EOFError, pickle.UnpicklingError) as e:
+        # JSONDecodeError and UnicodeDecodeError are ValueErrors
+        raise DamagedCacheError("its saved results are damaged") from e
+    if (not isinstance(data, dict) or data.get("version") != CACHE_VERSION
+            or not all(isinstance(data.get(key), list)
+                       for key in ("beats", "downbeats", "chords"))):
+        raise DamagedCacheError("its saved results are damaged or from another version")
     return data
 
 
@@ -382,8 +430,6 @@ def _migrate_legacy_cache(pkl_path):
     """Read a version 1 cache (pickle, from before the public release) and
     save it as JSON next to it. Pickles can run code when loaded, so this is
     only for caches you made yourself; delete .pkl files you didn't."""
-    import pickle
-
     with open(pkl_path, "rb") as f:
         old = pickle.load(f)  # noqa: S301 - see docstring
     if not isinstance(old, dict) or old.get("version") != 1:
@@ -402,17 +448,24 @@ def _migrate_legacy_cache(pkl_path):
 
 # single process functions
 
-def process_single_file(file_path):
+def process_single_file(file_path, listen=True):
     """Process single music file: infer (or reuse the cache), save output.
+    A damaged cache is listened to again, unless `listen` is False: then
+    NeedsListening is raised, for a caller that hasn't loaded the models.
 
     Return a note worth logging for the song ("" if none), e.g. that the
     chart stopped at 99:59. It travels back through safe_process because
     per-file output is silenced while a file is being processed."""
     cache_path = None if CONFIG.reinfer else existing_cache(file_path)
+    data = None
 
     if cache_path is not None:
-        data = load_cache(cache_path)
-    else:
+        try:
+            data = load_cache(cache_path)
+        except DamagedCacheError:
+            if not listen:
+                raise NeedsListening from None
+    if data is None:
         signal, sr = load_mono(file_path)
         if len(signal) < sr * 2:
             raise ChordGlyphError("shorter than 2 seconds")
@@ -456,13 +509,16 @@ def silence_fds():
             os.close(fd)
 
 
-def safe_process(file_path):
+def safe_process(file_path, listen=True):
     """Process one file; return (path, error, note) instead of raising.
-    Below verbosity 2, anything printed while processing is hidden."""
+    Below verbosity 2, anything printed while processing is hidden.
+    NeedsListening (only with listen=False) is passed on."""
     try:
         with silence_fds() if CONFIG.verbosity < 2 else nullcontext():
-            note = process_single_file(file_path)
+            note = process_single_file(file_path, listen)
         return file_path, "", note
+    except NeedsListening:
+        raise
     except ChordGlyphError as e:
         return file_path, str(e), ""
     except Exception as e:
@@ -501,9 +557,8 @@ def quality_map(compact_level, ascii_only=False):
 
 
 def misc_init(cfg: Config):
-    global QUALITY, CONFIG
+    global CONFIG
     CONFIG = cfg
-    QUALITY = quality_map(cfg.compact_level, cfg.ascii_only)
 
 
 def _torch_threads():
@@ -681,6 +736,8 @@ def reformat_all(listener=None, stop=None):
         try:
             write_to_file(output, format_chords(load_cache(cache_path),
                                                 report=notes.append))
+        except DamagedCacheError as e:
+            error = f"{e}: make its chart again with --reinfer"
         except ChordGlyphError as e:
             error = str(e)
         except Exception as e:
@@ -743,7 +800,7 @@ def run_jobs(listener=None, stop=None):
     # away, and only load the models (or start workers) for songs that need
     # listening to. find_music_files already puts the cached ones first.
     quick = [f for f in music_files if _reuses_cache(f)]
-    slow = music_files[len(quick):]
+    slow = music_files[len(quick):]         # grows if a cache turns out damaged
 
     def stopped():
         return stop is not None and stop.is_set()
@@ -762,7 +819,12 @@ def run_jobs(listener=None, stop=None):
             if stopped():
                 progress.close(stopped=True)
                 return
-            finish(*safe_process(f), reused=True)
+            try:
+                finish(*safe_process(f, listen=False), reused=True)
+            except NeedsListening:
+                progress.message(f"Listening to {_progress_name(f)} again: "
+                                 "its saved results are damaged")
+                slow.append(f)
 
         if not slow or stopped():
             progress.close(stopped=stopped())
@@ -783,13 +845,39 @@ def run_jobs(listener=None, stop=None):
         # pool: model loading happens in the workers, so early ETAs run a bit long
         progress.message(f"Starting {CONFIG.jobs} workers...")
         ctx = multiprocessing.get_context("spawn")
-        with ctx.Pool(processes=CONFIG.jobs, initializer=init_worker,
-                      initargs=(CONFIG,)) as p:
-            for path, error, note in p.imap_unordered(safe_process, slow):
+        with ctx.Pool(processes=CONFIG.jobs, initializer=_init_pool_worker,
+                      initargs=(CONFIG, _LOAD_MODELS)) as p:
+            for path, error, note, load_error in p.imap_unordered(_pool_process, slow):
+                if load_error:
+                    # leaving the with-block terminates the pool
+                    raise ChordGlyphError(f"couldn't load the models: {load_error}")
                 finish(path, error, note, reused=False)
                 if stopped():
-                    break               # leaving the with-block terminates the pool
+                    break
         progress.close(stopped=stopped())
+
+
+# A worker whose initializer raises is replaced by a new one that fails the
+# same way, forever, and the run never ends. So the initializer keeps the
+# error, and the worker hands it back with the first song it's given.
+_LOAD_MODELS = init_worker      # swapped in tests for a loader that fails
+_LOAD_ERROR = None
+
+
+def _init_pool_worker(cfg, load_models):
+    global _LOAD_ERROR
+    try:
+        load_models(cfg)
+    except BaseException as e:      # noqa: BLE001 - reported with the first song
+        misc_init(cfg)
+        _LOAD_ERROR = f"{type(e).__name__}: {e}"
+
+
+def _pool_process(file_path):
+    if _LOAD_ERROR is not None:
+        return file_path, "", "", _LOAD_ERROR
+    path, error, note = safe_process(file_path)
+    return path, error, note, None
 
 
 # launcher

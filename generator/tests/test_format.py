@@ -97,9 +97,63 @@ def test_no_chords_is_a_friendly_error(configure):
         pipeline.format_chords(make_data())
 
 
-def test_replace_filler():
-    cells = [(0, "C"), (1, "%"), (2, "%"), (3, "%"), (4, "%"), (5, "D")]
-    assert pipeline.replace_filler(cells, 4)[4] == (4, "C")
+def _chart(configure, chords, beats=None, downbeats=None, **settings):
+    configure(**{"subdivisions": 1, **settings})
+    data = make_data(chords=chords)
+    if beats is not None:
+        data["beats"] = beats
+        data["downbeats"] = beats[::4] if downbeats is None else downbeats
+    return pipeline.format_chords(data).splitlines()
+
+
+def test_chords_off_the_beat_keep_time(configure):
+    # chords 1.5 beats long: each line must still be one bar (2 s at 120 bpm)
+    chords, t = [], 0.0
+    for name in ["C:maj", "G:maj", "A:min", "F:maj"] * 4:
+        chords.append([t, t + 0.75, name, 0.9])
+        t += 0.75
+    lines = _chart(configure, chords)
+    assert [line[1:9] for line in lines[:3]] == ["00:00.00", "00:02.00", "00:04.00"]
+    assert lines[0] == "[00:00.00] C |G |% |Am"
+
+
+def test_lines_start_on_downbeats(configure):
+    # a quarter-second of silence before the first downbeat mustn't push
+    # every bar one beat early
+    beats = [0.25 + i * 0.5 for i in range(16)]
+    chords = [[0.0, 0.25, "N", None], [0.25, 2.25, "C:maj", 0.9],
+              [2.25, 4.25, "G:maj", 0.9], [4.25, 8.25, "A:min", 0.9]]
+    lines = _chart(configure, chords, beats)
+    assert lines[:3] == ["[00:00.25] C |% |% |% ",
+                         "[00:02.25] G |% |% |% ",
+                         "[00:04.25] Am|% |% |% "]
+
+
+def test_pickup_and_short_bar_get_short_lines(configure):
+    beats = [i * 0.5 for i in range(16)]
+    downbeats = [1.0, 3.0, 4.5, 6.5]           # 2-beat pickup, then 4, 3, 4
+    chords = [[0, 1, "N", None], [1, 3, "C:maj", 0.9],
+              [3, 4.5, "F:maj", 0.9], [4.5, 8, "G:maj", 0.9]]
+    lines = _chart(configure, chords, beats, downbeats)
+    assert lines[:4] == ["[00:00.00] N|%", "[00:01.00] C|%|%|%",
+                         "[00:03.00] F|%|%", "[00:04.50] G|%|%|%"]
+
+
+def test_unsure_chord_leaves_the_one_before_playing(configure):
+    chords = [[0, 1, "C:maj", 0.9], [1, 1.5, "D:maj", 0.1], [1.5, 4, "E:min", 0.9]]
+    lines = _chart(configure, chords, confidence_threshold=0.5)
+    assert lines[0] == "[00:00.00] C |% |% |Em"
+    assert lines[1].startswith("[00:02.00]")
+
+
+def test_no_line_after_the_music_ends(configure, data):
+    configure(subdivisions=1)
+    assert pipeline.format_chords(data).splitlines()[-1].startswith("[00:14.00]")
+
+
+def test_repeat_names_at_every_line_start(configure):
+    lines = _chart(configure, [[0, 4, "C:maj", 0.9], [4, 8, "D:maj", 0.9]], subdivisions=2)
+    assert [line.split("] ")[1][0] for line in lines] == ["C", "C", "C", "C", "D", "D", "D", "D"]
 
 
 def test_long_songs_keep_counting_minutes():

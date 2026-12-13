@@ -1,6 +1,10 @@
 import json
 import os
 import pickle
+import threading
+
+import numpy as np
+import pytest
 
 from chordglyph import pipeline
 from chordglyph.audio import is_audio_file
@@ -139,7 +143,7 @@ def test_cached_charts_come_before_loading_models(configure, tmp_path, monkeypat
     order = []
     monkeypatch.setattr(pipeline, "ensure_models", lambda **kw: order.append("load"))
     monkeypatch.setattr(pipeline, "safe_process",
-                        lambda f: (order.append(os.path.basename(f)), (f, ""))[1])
+                        lambda f, listen=True: (order.append(os.path.basename(f)), (f, ""))[1])
     pipeline.run_jobs(listener=lambda e: None)
     assert order == ["cached.mp3", "load", "new.mp3"]
 
@@ -153,3 +157,76 @@ def test_charts_start_with_a_utf8_byte_order_mark(tmp_path):
     os.utime(chart, (0, 0))
     pipeline.write_to_file(chart, "[00:00.00] Bø | %\n")
     assert chart.stat().st_mtime == 0       # unchanged: not rewritten
+
+
+def _damage_cache(album):
+    (album / ".chord" / "cached.json").write_text('{"version": 2, "beats": [0.0, 0.')
+
+
+def test_damaged_cache_is_listened_to_again(configure, tmp_path, monkeypatch):
+    configure(relayout=True)
+    album = _library(tmp_path)
+    (album / "new.mp3").unlink()
+    _damage_cache(album)
+    order = []
+    monkeypatch.setattr(pipeline, "ensure_models", lambda **kw: order.append("load"))
+    monkeypatch.setattr(pipeline, "load_mono", lambda f: (order.append("listen"),
+                                                          (np.zeros(44100 * 3), 44100))[1])
+    monkeypatch.setattr(pipeline, "infer", lambda signal, sr: make_data())
+
+    events = []
+    pipeline.run_jobs(listener=events.append)
+    assert order == ["load", "listen"]      # models loaded only once it was needed
+    assert any("damaged" in e.get("text", "") for e in events if e["type"] == "message")
+    files = [e for e in events if e["type"] == "file"]
+    assert [(e["reused"], e["error"]) for e in files] == [(False, "")]
+    assert pipeline.load_cache(str(album / ".chord" / "cached.json"))   # saved afresh
+
+
+def test_damaged_cache_in_reformat_says_what_to_do(configure, tmp_path):
+    configure(reformat=True)
+    album = _library(tmp_path)
+    _damage_cache(album)
+    events = []
+    pipeline.reformat_all(listener=events.append)
+    errors = [e["error"] for e in events if e["type"] == "file"]
+    assert errors == ["its saved results are damaged: make its chart again with --reinfer"]
+
+
+@pytest.mark.parametrize("text", ["", "[]", '{"version": 2}', '{"version": 1, "beats": []}'])
+def test_unusable_caches_are_damaged(configure, tmp_path, text):
+    configure()
+    path = tmp_path / "song.json"
+    path.write_text(text)
+    with pytest.raises(pipeline.DamagedCacheError):
+        pipeline.load_cache(str(path))
+
+
+def failing_loader(cfg):
+    """Stands in for loading the models in a pool worker (a separate
+    process, so it has to be a plain importable function)."""
+    raise RuntimeError("no models here")
+
+
+def test_pool_reports_models_that_fail_to_load(configure, tmp_path, monkeypatch):
+    # before, the pool replaced the failed worker forever and the run hung
+    configure(jobs=2)
+    album = tmp_path / "Album"
+    album.mkdir()
+    for name in ("a.mp3", "b.mp3"):
+        (album / name).write_bytes(b"")
+    monkeypatch.setattr(pipeline, "_LOAD_MODELS", failing_loader)
+
+    result = {}
+
+    def run():
+        try:
+            pipeline.run_jobs(listener=lambda e: None)
+        except Exception as e:      # noqa: BLE001 - checked below
+            result["error"] = e
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(timeout=120)
+    assert not thread.is_alive(), "run hung"
+    assert isinstance(result.get("error"), pipeline.ChordGlyphError)
+    assert "no models here" in str(result["error"])

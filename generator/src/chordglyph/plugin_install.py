@@ -109,8 +109,15 @@ def install(mount) -> dict:
         raise InstallError(f"ChordGlyph doesn't have a build for the {device.name} yet.",
                            RELEASES_URL)
 
-    data = _get(rock["browser_download_url"])
-    digest = expected_sha256(release, rock["name"])
+    try:
+        data = _get(rock["browser_download_url"])
+        digest = expected_sha256(release, rock["name"])
+    except OSError as e:
+        # network errors are OSErrors too: say so here, or the app would
+        # report them as a problem writing to the player
+        raise InstallError(f"Couldn't download the plugin from GitHub ({e}). "
+                           "Check your internet connection and try again.",
+                           RELEASES_URL) from e
     if digest and hashlib.sha256(data).hexdigest() != digest:
         raise InstallError("The download was damaged (checksum mismatch). Try again.")
 
