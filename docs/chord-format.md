@@ -36,7 +36,11 @@ with as many cells as there are beats in a bar:
 
 - each cell is one beat, or a fraction of one with *Cells per beat* above 1
   (at 2, the default, a line covers half a bar)
-- a cell holds a chord name, or `%`, meaning "the chord before is still playing"
+- every bar starts a new line, on the downbeat the beat model found. Beats
+  before the first downbeat (a pickup) get a shorter line of their own, and
+  so does the end of a bar that's shorter than the rest
+- a cell holds the chord playing in the middle of its beat, or `%`, meaning
+  "the chord before is still playing"
 - `N` means no chord (silence, drums only), and `X` a chord the model couldn't name
 - cells are padded with spaces to the same width, so the bars line up
 
