@@ -829,20 +829,22 @@ a:hover {
     flex: 1 1 100%;
     order: 10;
   }
-  /* Look card fills its column; its preview takes the spare height */
+  /* Look card fills its column; its preview takes the spare height, and
+     scrolls rather than pushing the card past the window */
   .card-azure {
-    flex: 1 0 auto;
+    flex: 1 1 0;
   }
   .look-preview {
-    flex: 1 1 auto;
+    flex: 1 1 0;
   }
   .look-lines {
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    min-height: 110px;
   }
 }
 
 /* Short windows: the preview moves into step 3's terminal, as a tab */
-@media (min-width: 1000px) and (min-height: 600px) and (max-height: 859px) {
+@media (min-width: 1000px) and (min-height: 600px) and (max-height: 959px) {
   .look-preview {
     display: none;
   }

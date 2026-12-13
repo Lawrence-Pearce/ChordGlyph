@@ -156,7 +156,7 @@ def pick_folder(initial=None):
 
 
 def build_config(body, need_folder=True):
-    folder = str(body.get("folder", "")).strip()
+    folder = os.path.expanduser(str(body.get("folder", "")).strip())
     if need_folder and (not folder or not os.path.isdir(folder)):
         raise ValueError("That folder doesn't exist.")
     options = {}
@@ -321,6 +321,7 @@ class Handler(BaseHTTPRequestHandler):
     def _scan(self, folder):
         """How many songs in `folder` are new, and how many charts can be
         brought up to date from saved results."""
+        folder = os.path.expanduser(folder)
         if not folder or not os.path.isdir(folder):
             return self._json({"error": "That folder doesn't exist."}, HTTPStatus.BAD_REQUEST)
         try:

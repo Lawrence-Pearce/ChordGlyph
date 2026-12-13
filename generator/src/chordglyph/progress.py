@@ -39,7 +39,7 @@ class Progress:
         self.done = 0
         self.failed = 0
         self.reused = 0             # files rebuilt from the cache: near-instant
-        self.reused_time = 0.0      # time they took, left out of the ETA
+        self.reused_time = 0.0      # time not spent listening: left out of the ETA
         self._last_update = None
         self.last_name = ""
         self.start = time.perf_counter()
@@ -71,6 +71,10 @@ class Progress:
             "elapsed": elapsed, "eta": self._eta_seconds(elapsed),
         })
         self._draw()
+
+    def exclude(self, seconds):
+        """Leave `seconds` (e.g. loading the models) out of the ETA."""
+        self.reused_time += seconds
 
     def message(self, text, redraw=True):
         """Print text on its own line without mangling the bar."""

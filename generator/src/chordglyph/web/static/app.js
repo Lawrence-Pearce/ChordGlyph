@@ -377,6 +377,13 @@ function logLine(...parts) {
 function idleLog() {
   log.replaceChildren();
   logLine(["t-dim", "ready. choose a folder, then press Make the charts."]);
+  log.dataset.idle = "true";
+}
+
+// The first line of a run replaces the "ready" line
+function clearIdle() {
+  if (log.dataset.idle) log.replaceChildren();
+  delete log.dataset.idle;
 }
 
 // [##########..........]  50%  16/32  eta 1:20
@@ -419,7 +426,7 @@ function showError(message) {
 
 // Tabs: the layout preview, the log, or the newest chart written. The
 // preview tab only exists on short windows; taller ones show it in step 2.
-const SHORT = matchMedia("(min-width: 1000px) and (min-height: 600px) and (max-height: 859px)");
+const SHORT = matchMedia("(min-width: 1000px) and (min-height: 600px) and (max-height: 959px)");
 const TABS = { preview: $("preview"), log, chart: $("chart") };
 function showTab(name) {
   if (name === "preview" && !SHORT.matches) name = "log";
@@ -462,9 +469,11 @@ function handle(event) {
       if (!running) idleLog(); else log.replaceChildren();
       break;
     case "message":
+      clearIdle();
       logLine(["t-dim", event.text]);
       break;
     case "start":
+      clearIdle();
       setRunning(true);
       showTab("log");
       barState = { done: 0, total: event.total, eta: null };
@@ -526,6 +535,7 @@ $("start").addEventListener("click", async () => {
   saveOptions();
   setRunning(true);
   showTab("log");
+  clearIdle();
   log.replaceChildren();
   logLine(["t-dim", "$ "], `chordglyph "${options.folder}"`);
   try {

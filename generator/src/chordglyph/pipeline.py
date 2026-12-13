@@ -250,7 +250,7 @@ def scan_folder(directory, cfg):
     return counts
 
 
-def find_music_files(directory, report=None):
+def find_music_files(directory, report=None, cli=True):
     """
     Walk `directory` and all of its subdirectories, and return a sorted list
     of the paths of every supported audio file that still needs doing.
@@ -281,9 +281,12 @@ def find_music_files(directory, report=None):
         say(f"Updating the layout of {relaid} existing chart{'s' if relaid != 1 else ''} "
             f"from saved results (no listening needed)")
     if skipped:
-        hint = ("they have no saved results to rebuild from" if CONFIG.relayout
-                else "use --relayout or --overwrite to redo")
-        say(f"Skipping {skipped} file{'s' if skipped != 1 else ''} with existing charts ({hint})")
+        text = f"Skipping {skipped} song{'s' if skipped != 1 else ''} that already have a chart"
+        if CONFIG.relayout:
+            text += " but no saved results to rebuild it from"
+        elif cli:
+            text += " (use --relayout or --overwrite to redo)"
+        say(text)
     return sorted(music_file_paths, key=lambda f: (not _reuses_cache(f), f))
 
 
@@ -522,11 +525,12 @@ def _model_key():
     return (CONFIG.beat_checkpoint, CONFIG.device, CONFIG.dbn, _torch_threads())
 
 
-def ensure_models(listener=None):
+def ensure_models(listener=None, report=None):
     """Load the models unless this process already has them with the same
-    settings (the GUI runs many jobs in one process)."""
+    settings (the GUI runs many jobs in one process). `report`, if given,
+    shows the "loading" note instead of sending it to `listener`."""
     if CHORD_MODEL is None or BEAT_MODEL is None or MODEL_KEY != _model_key():
-        _report(listener, "Loading models...")
+        (report or (lambda t: _report(listener, t)))("Loading models...")
         init_worker()
 
 
@@ -697,48 +701,61 @@ def _timing_log():
 
 def run_jobs(listener=None, stop=None):
     music_files = find_music_files(CONFIG.input_dir,
-                                   report=lambda t: _report(listener, t))
+                                   report=lambda t: _report(listener, t),
+                                   cli=listener is None)
     if not music_files:
         _report(listener, "Nothing to do: no new songs found")
         _emit_empty_done(listener)
         return
 
-    reused = {f for f in music_files if _reuses_cache(f)}
-    all_cached = len(reused) == len(music_files)
+    # Charts rebuilt from the cache need no models: do them first, straight
+    # away, and only load the models (or start workers) for songs that need
+    # listening to. find_music_files already puts the cached ones first.
+    quick = [f for f in music_files if _reuses_cache(f)]
+    slow = music_files[len(quick):]
 
     def stopped():
         return stop is not None and stop.is_set()
 
     with _timing_log() as log:
-        if all_cached or not CONFIG.use_pool:
-            if not all_cached:      # otherwise the models are never needed
-                ensure_models(listener)
-            # timer starts after model loading, so it doesn't skew the ETA
-            progress = Progress(len(music_files), listener=listener)
-            for f in music_files:
+        progress = Progress(len(music_files), listener=listener,
+                            draw_now=not (slow and CONFIG.use_pool))
+
+        def finish(path, error, reused):
+            log(path, error)
+            progress.update(_progress_name(path), error,
+                            None if error else generate_chord_file_path(path),
+                            reused=reused)
+
+        for f in quick:
+            if stopped():
+                progress.close(stopped=True)
+                return
+            finish(*safe_process(f), reused=True)
+
+        if not slow or stopped():
+            progress.close(stopped=stopped())
+            return
+
+        # model loading isn't time spent on songs: keep it out of the ETA
+        load_start = time.perf_counter()
+        if not CONFIG.use_pool:
+            ensure_models(report=progress.message)
+            progress.exclude(time.perf_counter() - load_start)
+            for f in slow:
                 if stopped():
-                    progress.close(stopped=True)
-                    return
-                path, error = safe_process(f)
-                log(path, error)
-                progress.update(_progress_name(path), error,
-                                None if error else generate_chord_file_path(path),
-                                reused=path in reused)
-            progress.close()
+                    break
+                finish(*safe_process(f), reused=False)
+            progress.close(stopped=stopped())
             return
 
         # pool: model loading happens in the workers, so early ETAs run a bit long
-        _report(listener, f"Starting {CONFIG.jobs} workers...")
+        progress.message(f"Starting {CONFIG.jobs} workers...")
         ctx = multiprocessing.get_context("spawn")
         with ctx.Pool(processes=CONFIG.jobs, initializer=init_worker,
                       initargs=(CONFIG,)) as p:
-            # workers print their startup output while loading: draw after the first result
-            progress = Progress(len(music_files), draw_now=False, listener=listener)
-            for path, error in p.imap_unordered(safe_process, music_files):
-                log(path, error)
-                progress.update(_progress_name(path), error,
-                                None if error else generate_chord_file_path(path),
-                                reused=path in reused)
+            for path, error in p.imap_unordered(safe_process, slow):
+                finish(path, error, reused=False)
                 if stopped():
                     break               # leaving the with-block terminates the pool
         progress.close(stopped=stopped())
