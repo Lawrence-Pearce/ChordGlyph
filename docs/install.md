@@ -72,14 +72,33 @@ This downloads about 3 GB more.
 
 ## Updating
 
-Download the new release and run its installer, the same way as the first
-time. It updates the copy you have:
+ChordGlyph never updates by itself. When a new version is out, the top of
+the window says so, next to **What's new** and **Update**:
+
+1. Press **Update** and confirm. ChordGlyph downloads the new version,
+   checks it against the release's checksums, then closes.
+2. Its text window shows the installer updating it. When it's done,
+   ChordGlyph opens again in a new browser tab.
+
+What the update does:
 
 - your charts, settings and the downloaded models are kept
 - only the libraries that changed are downloaded, so it usually takes a
   minute or two
 - if anything goes wrong part way, the previous version is put back, and
   the installer says where its log is
+
+**Not now** hides the notice until the next version. To stop checking,
+click the version number at the top right and untick **Check for updates
+when ChordGlyph opens**. **Check now** in the same place checks straight
+away.
+
+The check asks GitHub (api.github.com) for the latest version number, at
+most once a day. It sends nothing about you or your music.
+
+You can also update by hand: download the new release and run its
+installer, the same way as the first time. Versions before 0.2.0 can't
+check for updates, so update those by hand once.
 
 ## Uninstalling
 

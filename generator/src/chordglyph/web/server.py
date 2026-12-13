@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .. import __version__, pipeline
+from .. import __version__, pipeline, updates
 from ..config import Config
 from ..devices import find_devices
 from ..plugin_install import InstallError, install
@@ -258,6 +258,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._layout(query)
         if url.path == "/api/scan":
             return self._scan(query.get("folder", [""])[0])
+        if url.path == "/api/update":
+            try:
+                return self._json(updates.check())
+            except InstallError as e:
+                return self._json({"error": str(e), "link": e.link}, HTTPStatus.BAD_GATEWAY)
         return self._send(HTTPStatus.NOT_FOUND)
 
     def do_POST(self):
@@ -298,9 +303,32 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": f"Couldn't write to the player: {e}"},
                                   HTTPStatus.INTERNAL_SERVER_ERROR)
 
+        if url.path == "/api/update":
+            return self._update()
+
         return self._send(HTTPStatus.NOT_FOUND)
 
     # handlers
+
+    def _update(self):
+        if updates.install_home() is None:
+            return self._json({"error": "This copy of ChordGlyph wasn't installed by its "
+                                        "installer, so it can't update itself.",
+                               "link": updates.RELEASES_URL}, HTTPStatus.CONFLICT)
+        if self.job.running:
+            return self._json({"error": "Stop the current run before updating."},
+                              HTTPStatus.CONFLICT)
+        try:
+            command = updates.prepare()
+        except InstallError as e:
+            return self._json({"error": str(e), "link": e.link}, HTTPStatus.BAD_GATEWAY)
+        except OSError as e:
+            return self._json({"error": f"Couldn't unpack the update: {e}"},
+                              HTTPStatus.INTERNAL_SERVER_ERROR)
+        # serve() runs the installer once the server has stopped
+        self.server.update_command = command
+        self._json({"ok": True})
+        threading.Thread(target=self.server.shutdown, daemon=True).start()
 
     def _static(self, path):
         name = "index.html" if path in ("/", "") else path.lstrip("/")
@@ -403,9 +431,12 @@ def serve(open_browser=True, port=None):
     print("Keep this window open while you use ChordGlyph. Close it to quit.", flush=True)
     if open_browser:
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
+    httpd.update_command = None
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         httpd.server_close()
+    if httpd.update_command:
+        updates.hand_over(httpd.update_command)

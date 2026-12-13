@@ -6,6 +6,9 @@ Open **ChordGlyph**. Your browser shows four numbered steps, all on one
 screen: music and look on the left, making the charts on the right, and
 the player along the bottom.
 
+When a new version is out, the top of the window says so. See
+[Updating](install.md#updating).
+
 ### 1: Music
 
 Tell ChordGlyph where your songs are. Either:

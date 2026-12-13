@@ -45,6 +45,12 @@ it into your browser.
 **"Can't reach ChordGlyph. Is its window still open?"**
 The text window was closed. Open ChordGlyph again from its shortcut.
 
+**An update stopped part way**
+The previous version is put back, so ChordGlyph still works. The text
+window says why it stopped, and the full log is in `install.log` (see
+[the install log](#the-install-log)). Try **Update** again later, or update
+by hand: download the release and run its installer.
+
 **"Choose folder…" does nothing**
 On some Linux setups the folder picker can't open. Paste the folder's
 location into the box instead.

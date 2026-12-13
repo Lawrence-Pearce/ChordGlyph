@@ -520,8 +520,11 @@ function handle(event) {
   }
 }
 
+let updating = false;   // the window has closed to update: stop reconnecting
+
 function listen() {
   const source = new EventSource("/api/events?t=" + encodeURIComponent(TOKEN));
+  source.onerror = () => { if (updating) source.close(); };
   source.onmessage = (message) => handle(JSON.parse(message.data));
   // EventSource reconnects by itself; the server replays the run so far
 }
@@ -594,6 +597,118 @@ $("look-title").closest("section").addEventListener("input", () => {
   if (!running && SHORT.matches) showTab("preview");
 });
 
+// ---------- updates ----------
+// Only a check: nothing is downloaded until the Update button is pressed.
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+let currentVersion = "";
+
+function linkTo(href, text) {
+  return el("a", { href, target: "_blank", rel: "noopener" }, text);
+}
+
+function showUpdate(info) {
+  const notice = $("update-notice");
+  if (!info || !info.newer || readStore("update-dismissed") === info.latest) {
+    notice.hidden = true;
+    return;
+  }
+  const later = el("button", { type: "button" }, "Not now");
+  later.addEventListener("click", () => {
+    writeStore("update-dismissed", info.latest);
+    notice.hidden = true;
+  });
+  let action;
+  if (info.can_update) {
+    action = el("button", { type: "button", class: "update-go" }, "Update");
+    action.addEventListener("click", () => startUpdate(info, action));
+  } else {
+    action = el("a", { href: info.notes_url, target: "_blank", rel: "noopener",
+                       class: "update-go" }, "Download");
+  }
+  notice.className = "update-notice";
+  notice.replaceChildren(el("b", {}, "ChordGlyph " + info.latest + " is out."),
+    linkTo(info.notes_url, "What's new"), action, later);
+  notice.hidden = false;
+}
+
+async function checkUpdates(force) {
+  if (!force) {
+    if (readStore("check-updates") === false) return null;
+    const last = readStore("update-last");
+    if (last && last.current === currentVersion && Date.now() - last.at < DAY_MS) {
+      showUpdate(last.info);
+      return last.info;
+    }
+  }
+  try {
+    const info = await api("/api/update");
+    writeStore("update-last", { at: Date.now(), current: currentVersion, info });
+    showUpdate(info);
+    return info;
+  } catch (err) {
+    if (force) throw err;
+    return null;   // offline, or GitHub is busy: try again next time
+  }
+}
+
+async function startUpdate(info, button) {
+  const ok = confirm(
+    "Update ChordGlyph to " + info.latest + "?\n\n" +
+    "ChordGlyph will close and its installer will run in the ChordGlyph window. " +
+    "It reopens here when it's done, usually in a minute or two. " +
+    "Your charts and settings are kept.");
+  if (!ok) return;
+  const notice = $("update-notice");
+  button.disabled = true;
+  button.textContent = "Downloading…";
+  try {
+    await api("/api/update", {});
+    updating = true;
+    notice.replaceChildren(el("b", {}, "Updating to " + info.latest + "."),
+      " Follow the installer in the ChordGlyph window. A new page opens when it's done, " +
+      "and you can close this one.");
+  } catch (err) {
+    notice.className = "update-notice is-error";
+    notice.replaceChildren(err.message);
+    if (err.link) notice.append(linkTo(err.link, "Open the download page"));
+  }
+}
+
+const checkBox = $("check-updates");
+checkBox.checked = readStore("check-updates") !== false;
+checkBox.addEventListener("change", () => {
+  writeStore("check-updates", checkBox.checked);
+  if (!checkBox.checked) $("update-notice").hidden = true;
+});
+
+$("check-now").addEventListener("click", async () => {
+  const button = $("check-now");
+  const result = $("check-result");
+  button.disabled = true;
+  result.textContent = "Checking…";
+  try {
+    const info = await checkUpdates(true);
+    if (info.newer) {
+      localStorage.removeItem("update-dismissed");
+      showUpdate(info);
+      result.textContent = "ChordGlyph " + info.latest + " is out.";
+    } else {
+      result.textContent = "You have the latest version.";
+    }
+  } catch (err) {
+    result.textContent = err.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+// Close the version menu when clicking elsewhere
+document.addEventListener("click", (event) => {
+  const menu = $("version-menu");
+  if (menu.open && !menu.contains(event.target)) menu.open = false;
+});
+
 // ---------- start up ----------
 
 (async function init() {
@@ -605,12 +720,14 @@ $("look-title").closest("section").addEventListener("input", () => {
   showTab("preview");
   try {
     const state = await api("/api/state");
+    currentVersion = state.version;
     $("version").textContent = "v" + state.version;
     input("jobs").max = state.cpus;
     renderPlayers(state.devices);
     if (state.running) { setRunning(true); showTab("log"); }
     runScan();
     listen();
+    checkUpdates(false);
   } catch (err) {
     showError(TOKEN
       ? "Can't reach ChordGlyph. Is its window still open?"

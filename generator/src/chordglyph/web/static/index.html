@@ -24,8 +24,19 @@
     <span class="wordmark">ChordGlyph</span>
   </div>
   <p class="tagline">Chord charts that scroll along with your music, on your Rockbox player</p>
+  <p id="update-notice" class="update-notice" role="status" hidden></p>
   <nav class="header-links">
-    <span id="version" class="typed"></span>
+    <details id="version-menu" class="version-menu">
+      <summary id="version" class="typed" title="Version and updates"></summary>
+      <div class="version-panel">
+        <label class="check"><input type="checkbox" id="check-updates" checked>
+          Check for updates when ChordGlyph opens</label>
+        <p class="inline-help">Asks GitHub for the latest version number, at most once a day.
+          Nothing is downloaded until you press Update.</p>
+        <button type="button" id="check-now" class="button button-light">Check now</button>
+        <p id="check-result" class="inline-help" role="status"></p>
+      </div>
+    </details>
     <a href="https://lawrencepearce.au/projects/chordglyph/" target="_blank" rel="noopener">by Lawrence Pearce</a>
     <a href="https://github.com/Lawrence-Pearce/ChordGlyph/blob/main/docs/usage.md" target="_blank" rel="noopener">Help</a>
     <a href="https://github.com/Lawrence-Pearce/ChordGlyph" target="_blank" rel="noopener">Source</a>

@@ -774,6 +774,85 @@ a:hover {
   min-width: 9ch;
 }
 
+/* ===== Updates: a notice in place of the tagline, and the version menu ===== */
+.update-notice {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+}
+.update-notice b {
+  font-weight: 700;
+}
+.update-notice a,
+.update-notice button {
+  margin-left: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.update-notice .update-go {
+  color: var(--accent);
+  font-weight: 700;
+}
+.update-notice button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+.update-notice.is-error {
+  color: var(--alert);
+}
+/* the notice takes the tagline's place, so the header keeps its height */
+.site-header:has(.update-notice:not([hidden])) .tagline {
+  display: none;
+}
+
+.version-menu {
+  position: relative;
+}
+.version-menu summary {
+  list-style: none;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+.version-menu summary::-webkit-details-marker {
+  display: none;
+}
+.version-menu summary:hover {
+  color: var(--accent);
+}
+.version-panel {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 10px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 300px;
+  padding: 16px 18px;
+  background: var(--cobalt);
+  color: var(--cream-fixed);
+  font-size: 15px;
+}
+.version-panel .inline-help {
+  margin: 0;
+}
+.version-panel .check input[type="checkbox"] {
+  accent-color: var(--ink-fixed);
+}
+.version-panel .button {
+  min-height: 36px;
+  padding: 6px 16px;
+}
+
 /* ===== Wide windows: two columns and a strip, fitted to the window =====
    Last in the file so it overrides the base rules above. */
 @media (min-width: 1000px) and (min-height: 600px) {
