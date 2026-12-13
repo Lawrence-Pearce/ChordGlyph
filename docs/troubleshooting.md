@@ -65,9 +65,10 @@ The file is damaged, or it's DRM-protected (old iTunes Store `.m4p` files).
 
 **The chords are wrong**
 The models make mistakes, especially in dense mixes, heavy distortion and
-songs with key changes. Try **More settings › Skip chords the model is
-less sure of** around 0.3, then **Only redo the layout** (no re-listening
-needed). You can also fix lines by hand: the `.chord` file is plain text
+songs with key changes. Try **Hide chords the model is unsure of** around
+0.3, then make the charts again with **Update their look** chosen for
+songs that already have a chart: they're rebuilt from what was already
+heard, with no re-listening. You can also fix lines by hand: the `.chord` file is plain text
 ([format](chord-format.md)).
 
 **Lines are split in the wrong places in songs that change time signature**

@@ -133,6 +133,8 @@
   /* Alert red: used sparingly (quick exit, advisories) */
   --alert: #c42f3a;
   --alert-ink: var(--cream-fixed);
+  /* Alert red for text on a fixed ink panel (the app's terminal), either theme */
+  --alert-on-ink: #e0525b;
 
   /* Colour used for the headline name and the main button */
   --accent: var(--cobalt);

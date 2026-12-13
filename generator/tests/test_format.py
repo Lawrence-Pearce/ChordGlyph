@@ -109,3 +109,13 @@ def test_explicit_config_leaves_the_run_config_alone(configure, data):
     assert "C:maj" in preview
     assert pipeline.CONFIG is run_cfg
     assert "C:maj" not in pipeline.format_chords(data)
+
+
+def test_eta_leaves_out_reused_files():
+    from chordglyph.progress import Progress
+    p = Progress(4, stream=False)
+    p.update("a", reused=True)
+    assert p._eta_seconds(1.0) is None      # nothing listened to yet
+    p.reused_time = 0.0
+    p.update("b")
+    assert p._eta_seconds(10.0) == 10.0 * 2

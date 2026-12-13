@@ -215,37 +215,80 @@ def get_time_sig(beats, downbeats):
 
 # file handling
 
+def _audio_files(directory, cfg):
+    """Every supported audio file under `directory`, unsorted."""
+    for current_folder, subfolders, file_names in os.walk(directory):
+        # never descend into our own output/cache folders or Rockbox's
+        subfolders[:] = [d for d in subfolders
+                         if d not in (cfg.output_folder, cfg.cache_folder, ".rockbox")]
+        for file_name in file_names:
+            if file_name.startswith("._"):          # macOS resource-fork junk
+                continue
+            file_path = os.path.join(current_folder, file_name)
+            if is_audio_file(file_path):
+                yield file_path
+
+
+def _song_state(file_path, cfg):
+    """'new' (no chart yet), 'cached' (a chart and cached results, so its
+    layout can be redone without listening) or 'uncached' (a chart only)."""
+    if not os.path.exists(_chart_path(file_path, cfg)):
+        return "new"
+    if any(os.path.exists(_cache_path(file_path, cfg, ext))
+           for ext in (CACHE_EXT, LEGACY_CACHE_EXT)):
+        return "cached"
+    return "uncached"
+
+
+def scan_folder(directory, cfg):
+    """Count what a run on `directory` with `cfg` would do. Doesn't touch
+    the pipeline's globals, so it's safe while a run is going."""
+    counts = {"songs": 0, "new": 0, "cached": 0, "uncached": 0}
+    for file_path in _audio_files(directory, cfg):
+        counts["songs"] += 1
+        counts[_song_state(file_path, cfg)] += 1
+    return counts
+
+
 def find_music_files(directory, report=None):
     """
     Walk `directory` and all of its subdirectories, and return a sorted list
     of the paths of every supported audio file that still needs doing.
 
+    Songs that already have a chart are skipped, unless --overwrite (all of
+    them) or --relayout (those with cached results). Songs whose cache can
+    be reused come first: they take moments, and the ETA then settles on
+    the songs that need listening to.
+
     Paths are built from the `directory` argument, so a relative directory
     gives relative paths and an absolute directory gives absolute paths.
     """
     music_file_paths = []
-    skipped = 0
+    skipped = relaid = 0
 
-    for current_folder, subfolders, file_names in os.walk(directory):
-        # never descend into our own output/cache folders or Rockbox's
-        subfolders[:] = [d for d in subfolders
-                         if d not in (CONFIG.output_folder, CONFIG.cache_folder, ".rockbox")]
-        for file_name in file_names:
-            if file_name.startswith("._"):          # macOS resource-fork junk
-                continue
-            file_path = os.path.join(current_folder, file_name)
-
-            if not is_audio_file(file_path):
-                continue
-            if not CONFIG.overwrite and Path(generate_chord_file_path(file_path)).exists():
-                skipped += 1
-                continue
+    for file_path in _audio_files(directory, CONFIG):
+        state = _song_state(file_path, CONFIG)
+        if state == "new" or CONFIG.overwrite:
             music_file_paths.append(file_path)
+        elif state == "cached" and CONFIG.relayout:
+            music_file_paths.append(file_path)
+            relaid += 1
+        else:
+            skipped += 1
 
+    say = report or _stderr
+    if relaid:
+        say(f"Updating the layout of {relaid} existing chart{'s' if relaid != 1 else ''} "
+            f"from saved results (no listening needed)")
     if skipped:
-        (report or _stderr)(f"Skipping {skipped} file{'s' if skipped != 1 else ''} with "
-                            f"existing charts (use --overwrite to redo)")
-    return sorted(music_file_paths)
+        hint = ("they have no saved results to rebuild from" if CONFIG.relayout
+                else "use --relayout or --overwrite to redo")
+        say(f"Skipping {skipped} file{'s' if skipped != 1 else ''} with existing charts ({hint})")
+    return sorted(music_file_paths, key=lambda f: (not _reuses_cache(f), f))
+
+
+def _reuses_cache(file_path):
+    return not CONFIG.reinfer and existing_cache(file_path) is not None
 
 
 def _stderr(text):
@@ -253,19 +296,24 @@ def _stderr(text):
         print(text, file=sys.stderr, flush=True)
 
 
+def _chart_path(music_file_path, cfg):
+    stem = Path(os.path.splitext(music_file_path)[0])
+    return os.path.join(str(stem.parent), cfg.output_folder, stem.name + cfg.output_ext)
+
+
+def _cache_path(music_file_path, cfg, ext=CACHE_EXT):
+    stem = Path(os.path.splitext(music_file_path)[0])
+    return os.path.join(str(stem.parent), cfg.cache_folder, stem.name + ext)
+
+
 def generate_chord_file_path(music_file_path):
     """Return .chord file path for given music file"""
-
-    filename, _ext = os.path.splitext(music_file_path)
-    file = Path(filename)
-    file_name = f"{file.name}{CONFIG.output_ext}"
-    return os.path.join(str(file.parent), CONFIG.output_folder, file_name)
+    return _chart_path(music_file_path, CONFIG)
 
 
 def generate_cache_path(music_file_path, ext=CACHE_EXT):
     """Return the cached-inference path for given music file."""
-    stem = Path(os.path.splitext(music_file_path)[0])
-    return os.path.join(str(stem.parent), CONFIG.cache_folder, stem.name + ext)
+    return _cache_path(music_file_path, CONFIG, ext)
 
 
 def existing_cache(music_file_path):
@@ -287,6 +335,11 @@ def chord_path_from_cache(cache_path):
 def write_to_file(filepath, content):
     """Write content to filepath, create subdirs if needed."""
     output = Path(filepath)
+    try:
+        if output.read_text(encoding="utf-8") == content:
+            return      # unchanged: spare the player's disk a rewrite
+    except (OSError, UnicodeDecodeError):
+        pass
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(content, encoding="utf-8")
 
@@ -600,7 +653,8 @@ def reformat_all(listener=None, stop=None):
         # name it like the song: <album dir>/<song name>, not the cache file
         song = os.path.join(os.path.dirname(os.path.dirname(cache_path)),
                             os.path.splitext(os.path.basename(cache_path))[0])
-        progress.update(_progress_name(song), error, None if error else output)
+        progress.update(_progress_name(song), error, None if error else output,
+                        reused=True)
     progress.close()
 
 
@@ -649,7 +703,8 @@ def run_jobs(listener=None, stop=None):
         _emit_empty_done(listener)
         return
 
-    all_cached = not CONFIG.reinfer and all(existing_cache(f) for f in music_files)
+    reused = {f for f in music_files if _reuses_cache(f)}
+    all_cached = len(reused) == len(music_files)
 
     def stopped():
         return stop is not None and stop.is_set()
@@ -667,7 +722,8 @@ def run_jobs(listener=None, stop=None):
                 path, error = safe_process(f)
                 log(path, error)
                 progress.update(_progress_name(path), error,
-                                None if error else generate_chord_file_path(path))
+                                None if error else generate_chord_file_path(path),
+                                reused=path in reused)
             progress.close()
             return
 
@@ -681,7 +737,8 @@ def run_jobs(listener=None, stop=None):
             for path, error in p.imap_unordered(safe_process, music_files):
                 log(path, error)
                 progress.update(_progress_name(path), error,
-                                None if error else generate_chord_file_path(path))
+                                None if error else generate_chord_file_path(path),
+                                reused=path in reused)
                 if stopped():
                     break               # leaving the with-block terminates the pool
         progress.close(stopped=stopped())

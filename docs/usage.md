@@ -2,9 +2,11 @@
 
 ## Making charts
 
-Open **ChordGlyph**. Your browser shows three "files" to fill in.
+Open **ChordGlyph**. Your browser shows four numbered steps, all on one
+screen: music and look on the left, making the charts on the right, and
+the player along the bottom.
 
-### File 1: Music
+### 1: Music
 
 Tell ChordGlyph where your songs are. Either:
 
@@ -22,35 +24,56 @@ computer's music folder instead, and the `Chords` folders get copied along
 with the songs. Running on your computer is also faster than reading songs
 off an old iPod's disk.
 
-### File 2: Layout
+### 2: Look
 
 | Setting | What it does |
 |---|---|
-| **Chord names** | **Short** `G7` fits small screens best. **Short with bass** `G7/3` adds the bass note, written as an interval. **Full** `G:7/3` is the raw model output (Harte notation). |
+| **Chord names** | **Short** `G7` fits small screens best. **Bass** `G7/3` adds the bass note, written as an interval. **Full** `G:7/3` is the raw model output (Harte notation). |
 | **Cells per beat** | How finely the beat is chopped. Each line always has one cell per beat of the bar (4 in 4/4), so at 1 a line is a whole bar, at 2 (the default) half a bar, at 4 a quarter. More cells catch quick chord changes, but give more, shorter lines that scroll by faster. |
 | **Repeat the chord name** | Writes the chord again at the start of each line, instead of `%` (meaning "same as before"). Easier to read mid-song. |
-| **Redo songs that already have a chart** | Normally finished songs are skipped. Tick this to redo everything. |
+| **Hide chords the model is unsure of** | Raise it if charts are full of flickering wrong chords. At *off* every chord is kept. |
 
-Under **More settings**:
+A preview under the settings shows a sample chart with your settings, and
+updates as you change them. (In a short window it's the **preview** tab in
+step 3 instead.)
 
-- **Only redo the layout of existing charts:** ChordGlyph remembers what it
-  heard in each song (in a hidden `.chord` folder). This rebuilds every chart
-  from that memory in seconds, without listening again. Use it after
-  changing the layout settings.
-- **Skip chords the model is less sure of:** raise it if charts are full of
-  flickering wrong chords. At 0 every chord is kept.
-- **Songs at once:** charts several songs in parallel. Faster on big
-  computers, but each one loads its own copy of the models, which takes a lot of memory. Leave it at 1 if unsure.
+### 3: Make the charts
 
-### Processing log
+New songs are always listened to and charted. For **songs that already
+have a chart**, choose:
 
-Press **Make the charts**. You'll see how many songs are done, roughly how
-long is left, and a preview of the latest chart. Songs that can't be charted
-(too short, damaged, or with no beat, like an audiobook) are listed with the
-reason, and the rest carry on.
+| Choice | What happens | When to use it |
+|---|---|---|
+| **Skip them** (the default) | They're left as they are. | Most of the time: charting songs you've added since last time. |
+| **Update their look** | Their charts are rebuilt with the current settings from step 2, from what ChordGlyph heard the first time (kept in a hidden `.chord` folder). Takes seconds, no listening. | After changing the look. Step 2 reminds you if you change it after making charts, with a button that picks this choice. |
+| **Listen again** | Every song is listened to from scratch. As slow as the first time. | Only after a ChordGlyph update that improves the models. |
 
-**Stop after this song** stops cleanly. Next time, ChordGlyph skips the songs
-it already did and carries on.
+The choice goes back to **Skip them** after each run. Charts from before
+ChordGlyph kept what it heard can't be updated without listening again, so
+**Update their look** skips those.
+
+Above the button, ChordGlyph says what pressing it will do: how many new
+songs it will listen to (the slow part), and what happens to the rest.
+
+**Songs at once:** leave it at 1 unless you know what you're doing. Each
+song at once loads its own copy of the models, and they compete for the
+processor, so more is often slower. On a test library of 413 songs, 1 at
+once took 45 minutes, 2 took 34, and 4 took 82.
+
+Press **Make the charts**. The **log** tab lists every song as it's done:
+`charted` (listened to), `updated` (new look from saved results) or
+`error`, with the reason. Songs that can't be charted (too short, damaged,
+or with no beat, like an audiobook) don't stop the rest. A text bar at the
+top shows how far along it is and roughly how long is left. **latest
+chart** shows the start of the newest chart.
+
+**Stop after this song** stops cleanly. Next time, ChordGlyph carries on
+where it stopped.
+
+### 4: Player
+
+Along the bottom: with your player plugged in, press **Install the chord
+player** next to it. You only need to do this once per player.
 
 ### Where the charts go
 
@@ -97,7 +120,8 @@ or `~/.local/share/chordglyph/app`):
 
 ```sh
 uv run chordglyph-cli ~/Music                 # chart everything new
-uv run chordglyph-cli ~/Music --reformat --compact-level 1
+uv run chordglyph-cli ~/Music --relayout      # ...and update existing charts from saved results
+uv run chordglyph-cli ~/Music --reformat --compact-level 1   # only update existing charts
 uv run chordglyph-cli ~/Music -j 4 --log timing.csv
 uv run chordglyph-cli --help                  # every option
 ```

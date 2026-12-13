@@ -25,6 +25,19 @@ async function api(path, body) {
   return data;
 }
 
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === "class") node.className = value;
+    else if (key === "onclick") node.addEventListener("click", value);
+    else node.setAttribute(key, value);
+  }
+  for (const child of children) node.append(child);
+  return node;
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 // ---------- theme toggle (same behaviour as lawrencepearce.au) ----------
 
 const toggle = document.querySelector(".theme-toggle");
@@ -39,70 +52,192 @@ toggle.addEventListener("click", () => {
   applyTheme(next);
 });
 
-// ---------- remembered settings ----------
+// ---------- settings ----------
 
 const SETTINGS_KEY = "chordglyph-settings";
-const form = {
-  folder: $("folder"),
-  get(name) { return document.querySelector(`[name="${name}"]`); },
-};
+// Layout each folder's charts were last made with, to spot unapplied changes
+const APPLIED_KEY = "chordglyph-applied";
+const LAYOUT_NAMES = ["compact_level", "subdivisions", "repeat_chord_names", "confidence_threshold"];
+
+const folderInput = $("folder");
+const input = (name) => document.querySelector(`[name="${name}"]`);
 
 function readOptions() {
   const radio = (name) => Number(document.querySelector(`[name="${name}"]:checked`).value);
-  const checked = (name) => form.get(name).checked;
   return {
-    folder: form.folder.value.trim(),
+    folder: folderInput.value.trim(),
     compact_level: radio("compact_level"),
     subdivisions: radio("subdivisions"),
-    repeat_chord_names: checked("repeat_chord_names"),
-    overwrite: checked("overwrite"),
-    reformat: checked("reformat"),
-    confidence_threshold: Number(form.get("confidence_threshold").value),
-    jobs: Math.max(1, Number(form.get("jobs").value) || 1),
+    repeat_chord_names: input("repeat_chord_names").checked,
+    confidence_threshold: Number(input("confidence_threshold").value),
+    jobs: Math.max(1, Number(input("jobs").value) || 1),
+    existing: document.querySelector('[name="existing"]:checked').value,
   };
 }
 
+function layoutOf(options) {
+  return JSON.stringify(LAYOUT_NAMES.map((name) => options[name]));
+}
+
+function readStore(key) {
+  try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { return null; }
+}
+function writeStore(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+}
+
 function saveOptions() {
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(readOptions())); } catch (e) {}
+  // What to do with existing charts is never remembered: every run starts
+  // from "skip them", so nothing slow or sweeping happens by accident
+  const { existing, ...options } = readOptions();
+  writeStore(SETTINGS_KEY, options);
+}
+
+function setExisting(value) {
+  document.querySelector(`[name="existing"][value="${value}"]`).checked = true;
+  updatePlan();
 }
 
 function loadOptions() {
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null"); } catch (e) {}
+  const saved = readStore(SETTINGS_KEY);
   if (!saved) return;
-  if (saved.folder) form.folder.value = saved.folder;
+  if (saved.folder) folderInput.value = saved.folder;
   for (const name of ["compact_level", "subdivisions"]) {
-    const input = document.querySelector(`[name="${name}"][value="${saved[name]}"]`);
-    if (input) input.checked = true;
+    const radio = document.querySelector(`[name="${name}"][value="${saved[name]}"]`);
+    if (radio) radio.checked = true;
   }
-  for (const name of ["repeat_chord_names", "overwrite"]) {
-    if (typeof saved[name] === "boolean") form.get(name).checked = saved[name];
+  if (typeof saved.repeat_chord_names === "boolean") {
+    input("repeat_chord_names").checked = saved.repeat_chord_names;
   }
   if (saved.confidence_threshold !== undefined) {
-    form.get("confidence_threshold").value = saved.confidence_threshold;
+    input("confidence_threshold").value = saved.confidence_threshold;
   }
-  if (saved.jobs) form.get("jobs").value = saved.jobs;
+  if (saved.jobs) input("jobs").value = saved.jobs;
 }
 
-const confidence = form.get("confidence_threshold");
 function showConfidence() {
-  $("confidence-out").textContent = Number(confidence.value).toFixed(2);
+  const value = Number(input("confidence_threshold").value);
+  $("confidence-out").textContent = value ? value.toFixed(2) : "off";
 }
-confidence.addEventListener("input", showConfidence);
-document.addEventListener("change", saveOptions);
+input("confidence_threshold").addEventListener("input", showConfidence);
+
+document.addEventListener("change", () => {
+  saveOptions();
+  updatePlan();
+  updateExistingHelp();
+});
+
+// ---------- the folder: what a run would do ----------
+
+let scan = null;            // counts from /api/scan for the current folder
+let scanFor = "";
+let scanTimer = null;
+
+function queueScan() {
+  clearTimeout(scanTimer);
+  scanTimer = setTimeout(runScan, 350);
+}
+
+async function runScan() {
+  const folder = folderInput.value.trim();
+  scanFor = folder;
+  scan = null;
+  if (!folder) { updatePlan(); return; }
+  updatePlan("Counting songs…");
+  try {
+    const counts = await api("/api/scan?folder=" + encodeURIComponent(folder));
+    if (scanFor === folder) scan = counts;
+    updatePlan();
+  } catch (err) {
+    if (scanFor === folder) updatePlan(err.message);
+  }
+}
+
+// Say exactly what pressing the button will do, so nobody runs the slow
+// path by accident or misses that a layout change still needs applying
+function updatePlan(override) {
+  const plan = $("plan");
+  const options = readOptions();
+  updateApplyHint(options);
+  if (override) { plan.textContent = override; return; }
+  if (!options.folder) { plan.textContent = "Choose your music folder first (step 1)."; return; }
+  if (!scan) { plan.textContent = ""; return; }
+  if (scan.songs === 0) { plan.textContent = "No songs found in this folder."; return; }
+
+  plan.replaceChildren();
+  const charted = scan.cached + scan.uncached;
+  if (options.existing === "relisten") {
+    plan.append(el("span", { class: "is-slow" }, `All ${plural(scan.songs, "song")} will be listened to.`),
+      " That takes as long as charting them the first time.");
+    return;
+  }
+  const parts = [];
+  parts.push(scan.new
+    ? [el("strong", {}, plural(scan.new, "new song")), " to listen to (the slow part)."]
+    : ["No new songs."]);
+  if (charted && options.existing === "skip") {
+    parts.push([`${plural(charted, "song")} with a chart already will be skipped.`]);
+  }
+  if (options.existing === "update") {
+    if (scan.cached) {
+      parts.push([el("strong", {}, plural(scan.cached, "chart")),
+        " will get the current look from saved results, in seconds."]);
+    }
+    if (scan.uncached) {
+      parts.push([`${plural(scan.uncached, "older chart")} without saved results will be skipped.`]);
+    }
+  }
+  parts.forEach((part, i) => plan.append(...(i ? [" "] : []), ...part));
+}
+
+const EXISTING_HELP = {
+  skip: "Only songs without a chart are listened to. The usual choice.",
+  update: "Rebuilds their charts with the current look from what ChordGlyph " +
+    "heard the first time. Takes seconds, no listening. Use it after changing step 2.",
+  relisten: "Throws away what ChordGlyph heard and listens to every song again. " +
+    "As slow as the first time: only worth it after a ChordGlyph update to the models.",
+};
+function updateExistingHelp() {
+  $("existing-help").textContent = EXISTING_HELP[readOptions().existing];
+}
+
+// On the Look card: a nudge when the look has changed since this folder's
+// charts were made, saying it's quick to apply
+function updateApplyHint(options) {
+  const hint = $("apply-hint");
+  const applied = (readStore(APPLIED_KEY) || {})[options.folder];
+  const charts = scan ? scan.cached : 0;
+  const changed = applied !== undefined && applied !== layoutOf(options);
+  hint.hidden = !(changed && charts && !running && options.existing === "skip");
+  if (!hint.hidden) {
+    $("apply-text").textContent = `Your ${plural(charts, "chart")} still use${charts === 1 ? "s" : ""} ` +
+      "the old look. Updating them takes seconds, with no listening.";
+  }
+}
+
+// "Update them": pick that option in step 3 and point at the button
+$("apply-choose").addEventListener("click", () => {
+  setExisting("update");
+  updateExistingHelp();
+  $("start").focus();
+});
+
+function rememberApplied(options) {
+  const applied = readStore(APPLIED_KEY) || {};
+  applied[options.folder] = layoutOf(options);
+  writeStore(APPLIED_KEY, applied);
+}
+
+folderInput.addEventListener("input", () => { checkSlowFolder(); queueScan(); });
+
+function setFolder(folder) {
+  folderInput.value = folder;
+  saveOptions();
+  checkSlowFolder();
+  runScan();
+}
 
 // ---------- players ----------
-
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (key === "class") node.className = value;
-    else if (key === "onclick") node.addEventListener("click", value);
-    else node.setAttribute(key, value);
-  }
-  for (const child of children) node.append(child);
-  return node;
-}
 
 function versionText(version) {
   if (!version) return "Rockbox";
@@ -124,7 +259,7 @@ let knownDevices = [];
 // Charting straight off an old iPod's disk is slow: say so when the
 // chosen folder is on a plugged-in player
 function checkSlowFolder() {
-  const folder = form.folder.value.trim();
+  const folder = folderInput.value.trim();
   const sep = /[\\/]$/;
   const onPlayer = folder && knownDevices.some((d) => {
     const mount = d.mount.replace(sep, "");
@@ -132,7 +267,6 @@ function checkSlowFolder() {
   });
   $("slow-warning").hidden = !onPlayer;
 }
-form.folder.addEventListener("input", checkSlowFolder);
 
 function renderPlayers(devices) {
   knownDevices = devices;
@@ -147,7 +281,7 @@ function renderPlayers(devices) {
   for (const device of devices) {
     music.append(playerRow(device, el("button", {
       class: "button button-dark", type: "button",
-      onclick: () => { form.folder.value = device.mount; saveOptions(); checkSlowFolder(); },
+      onclick: () => setFolder(device.mount),
     }, "Use the music on it")));
 
     plugin.append(playerRow(device, el("button", {
@@ -192,18 +326,16 @@ async function installPlugin(device, button) {
   result.hidden = false;
 }
 
+$("rescan").addEventListener("click", rescan);
+
 // ---------- folder picker ----------
 
 $("pick").addEventListener("click", async () => {
   const button = $("pick");
   button.disabled = true;
   try {
-    const { folder } = await api("/api/pick-folder", { initial: form.folder.value });
-    if (folder) {
-      form.folder.value = folder;
-      saveOptions();
-      checkSlowFolder();
-    }
+    const { folder } = await api("/api/pick-folder", { initial: folderInput.value });
+    if (folder) setFolder(folder);
   } catch (err) {
     showError(err.message);
   } finally {
@@ -211,7 +343,16 @@ $("pick").addEventListener("click", async () => {
   }
 });
 
-// ---------- running ----------
+// ---------- the terminal ----------
+
+const log = $("log");
+const bar = $("bar");
+const MAX_LOG_LINES = 1500;
+const SPIN = ["|", "/", "-", "\\"];
+let spinTimer = null;
+let running = false;
+let tally = { charted: 0, updated: 0, failed: 0 };
+let barState = { done: 0, total: 0, eta: null };
 
 function formatDuration(seconds) {
   const s = Math.round(seconds);
@@ -221,38 +362,77 @@ function formatDuration(seconds) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
+// Keep following the log unless the reader has scrolled up to look at something
+function logLine(...parts) {
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
+  const line = el("p");
+  for (const part of parts) {
+    line.append(typeof part === "string" ? part : el("span", { class: part[0] }, part[1]));
+  }
+  log.append(line);
+  while (log.childElementCount > MAX_LOG_LINES) log.firstElementChild.remove();
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+
+function idleLog() {
+  log.replaceChildren();
+  logLine(["t-dim", "ready. choose a folder, then press Make the charts."]);
+}
+
+// [##########..........]  50%  16/32  eta 1:20
+function drawBar() {
+  const { done, total, eta } = barState;
+  bar.hidden = total === 0;
+  if (!total) return;
+  const percent = Math.floor((100 * done) / total);
+  const charW = parseFloat(getComputedStyle(bar).fontSize) * 0.78 || 10;
+  const width = Math.max(10, Math.min(60, Math.floor(bar.clientWidth / charW) - 30));
+  const filled = Math.round((width * done) / total);
+  const etaText = done === total ? "" : `  eta ${eta == null ? "--:--" : formatDuration(eta)}`;
+  bar.replaceChildren(
+    "[", el("span", { class: "bar-fill" }, "#".repeat(filled)),
+    el("span", { class: "bar-empty" }, ".".repeat(width - filled)), "]",
+    `  ${String(percent).padStart(3)}%  ${done}/${total}${etaText}`);
+  bar.setAttribute("aria-valuenow", percent);
+}
+new ResizeObserver(drawBar).observe(bar);
+
+function setRunning(on) {
+  running = on;
+  $("start").disabled = on;
+  $("stop").hidden = !on;
+  $("stop").disabled = false;
+  clearInterval(spinTimer);
+  $("spinner").textContent = "";
+  if (on) {
+    let i = 0;
+    spinTimer = setInterval(() => { $("spinner").textContent = SPIN[i++ % 4]; }, 120);
+  }
+  updateApplyHint(readOptions());
+}
+
 function showError(message) {
   const box = $("run-error");
   box.textContent = message;
   box.hidden = !message;
 }
 
-function setRunning(running) {
-  $("start").disabled = running;
-  $("stop").hidden = !running;
-  $("stop").disabled = false;
-  $("progress").classList.toggle("is-running", running);
+// Tabs: the layout preview, the log, or the newest chart written. The
+// preview tab only exists on short windows; taller ones show it in step 2.
+const SHORT = matchMedia("(min-width: 1000px) and (min-height: 600px) and (max-height: 859px)");
+const TABS = { preview: $("preview"), log, chart: $("chart") };
+function showTab(name) {
+  if (name === "preview" && !SHORT.matches) name = "log";
+  for (const [tab, body] of Object.entries(TABS)) {
+    $("tab-" + tab).setAttribute("aria-selected", tab === name);
+    body.hidden = tab !== name;
+  }
+  if (name === "log") log.scrollTop = log.scrollHeight;
 }
-
-function resetLog() {
-  $("progress").hidden = true;
-  $("stamp").hidden = true;
-  $("failures").hidden = true;
-  $("failure-list").replaceChildren();
-  $("failure-count").textContent = "0";
-  $("exhibit").hidden = true;
-  $("status").textContent = "";
-  setProgress(0, 0);
-  $("eta").textContent = "working it out";
-  $("current").textContent = " ";
+for (const tab of Object.keys(TABS)) {
+  $("tab-" + tab).addEventListener("click", () => showTab(tab));
 }
-
-function setProgress(done, total) {
-  const percent = total ? Math.round((100 * done) / total) : 0;
-  document.querySelector(".progress-fill").style.width = percent + "%";
-  document.querySelector(".progress-track").setAttribute("aria-valuenow", percent);
-  $("count").textContent = `${done} / ${total}`;
-}
+SHORT.addEventListener("change", () => showTab(SHORT.matches && !running ? "preview" : "log"));
 
 let previewTimer = null;
 let latestOutput = null;
@@ -265,9 +445,9 @@ function queuePreview(output, name) {
     const { output, name } = latestOutput;
     try {
       const { lines } = await api("/api/preview?path=" + encodeURIComponent(output));
-      $("exhibit-name").textContent = name;
-      $("exhibit-text").textContent = lines.join("\n");
-      $("exhibit").hidden = false;
+      $("chart-name").textContent = "# " + name;
+      $("chart-text").textContent = lines.join("\n");
+      $("tab-chart").disabled = false;
     } catch (e) { /* preview is a nicety */ }
   }, 2000);
 }
@@ -275,45 +455,55 @@ function queuePreview(output, name) {
 function handle(event) {
   switch (event.type) {
     case "reset":
-      resetLog();
+      // the server replays the current run after this, if there is one
+      tally = { charted: 0, updated: 0, failed: 0 };
+      barState = { done: 0, total: 0, eta: null };
+      drawBar();
+      if (!running) idleLog(); else log.replaceChildren();
       break;
     case "message":
-      $("progress").hidden = false;
-      $("status").textContent = event.text;
+      logLine(["t-dim", event.text]);
       break;
     case "start":
-      $("progress").hidden = false;
       setRunning(true);
-      setProgress(0, event.total);
+      showTab("log");
+      barState = { done: 0, total: event.total, eta: null };
+      drawBar();
       break;
     case "file":
       setRunning(true);
-      setProgress(event.done, event.total);
-      $("current").textContent = event.name;
-      $("eta").textContent = event.eta == null ? "working it out" : formatDuration(event.eta);
-      $("status").textContent = "";
+      barState = { done: event.done, total: event.total, eta: event.eta };
+      drawBar();
       if (event.error) {
-        $("failures").hidden = false;
-        $("failure-count").textContent = event.failed;
-        $("failure-list").append(el("li", {}, `${event.name}: ${event.error}`));
-      } else if (event.output) {
-        queuePreview(event.output, event.name);
+        tally.failed++;
+        logLine(["t-fail t-tag", "error"], event.name, ["t-dim", "  " + event.error]);
+      } else if (event.reused) {
+        tally.updated++;
+        logLine(["t-ok t-tag", "updated"], event.name);
+      } else {
+        tally.charted++;
+        logLine(["t-new t-tag", "charted"], event.name);
       }
+      if (!event.error && event.output) queuePreview(event.output, event.name);
       break;
     case "fatal":
+      logLine(["t-fail", "stopped: " + event.error]);
       showError("ChordGlyph stopped: " + event.error);
       break;
     case "done": {
       setRunning(false);
-      $("eta").textContent = "—";
-      let summary;
-      if (event.total === 0) summary = $("status").textContent || "Nothing to do.";
-      else {
-        summary = `${event.stopped ? "Stopped. " : ""}Charted ${event.done - event.failed} of ` +
-          `${event.total} song${event.total === 1 ? "" : "s"} in ${formatDuration(event.elapsed)}.`;
+      if (event.total) {
+        const parts = [];
+        if (tally.charted) parts.push(`${tally.charted} charted`);
+        if (tally.updated) parts.push(`${tally.updated} updated`);
+        if (tally.failed) parts.push(`${tally.failed} couldn't be charted`);
+        const word = event.stopped ? "stopped" : "finished";
+        logLine(["t-ok", `${word}: ${parts.join(", ") || "nothing done"} in ${formatDuration(event.elapsed)}.`]);
+        if (tally.failed) {
+          logLine(["t-dim", "songs marked error are listed above with the reason."]);
+        }
       }
-      $("status").textContent = summary;
-      $("stamp").hidden = event.stopped || event.total === 0;
+      runScan();
       break;
     }
   }
@@ -329,27 +519,33 @@ $("start").addEventListener("click", async () => {
   showError("");
   const options = readOptions();
   if (!options.folder) {
-    showError("Choose your music folder first (File 1).");
-    form.folder.focus();
+    showError("Choose your music folder first (step 1).");
+    folderInput.focus();
     return;
   }
   saveOptions();
   setRunning(true);
+  showTab("log");
+  log.replaceChildren();
+  logLine(["t-dim", "$ "], `chordglyph "${options.folder}"`);
   try {
     await api("/api/run", options);
+    rememberApplied(options);
+    // back to the usual choice, so the next press only does new songs
+    setExisting("skip");
+    updateExistingHelp();
   } catch (err) {
     setRunning(false);
+    logLine(["t-fail", err.message]);
     showError(err.message);
   }
 });
 
 $("stop").addEventListener("click", async () => {
   $("stop").disabled = true;
-  $("status").textContent = "Stopping after the current song…";
+  logLine(["t-dim", "stopping after the current song…"]);
   await api("/api/stop", {}).catch(() => {});
 });
-
-$("rescan").addEventListener("click", rescan);
 
 // ---------- layout preview ----------
 
@@ -362,37 +558,46 @@ function queueLayout() {
 }
 
 async function updateLayout() {
-  const { folder, ...options } = readOptions();
+  const { folder, existing, jobs, ...options } = readOptions();
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(options)) query.set(key, String(value));
   try {
     const { source, lines, error } = await api("/api/layout?" + query);
-    const list = $("layout-source");
-    list.replaceChildren();
-    for (const bar of [1, 2]) {
-      const chords = source.filter((c) => c.bar === bar)
-        .map((c) => `${c.chord} (${c.beats})`).join(", ");
-      list.append(el("dt", {}, "Bar " + bar), el("dd", {}, chords));
-    }
-    $("layout-lines").textContent = error ? "(" + error + ")" : lines.join("\n");
+    const bars = [...new Set(source.map((c) => c.bar))];
+    const sample = bars.map((barNo) => source
+      .filter((c) => c.bar === barNo)
+      .map((c) => `${c.chord} (${c.beats})`).join(", ")).join(" | ");
+    const text = error ? "(" + error + ")" : lines.join("\n");
+    $("layout-source").textContent = "#   " + sample;
+    $("look-source").textContent = sample;
+    $("layout-lines").textContent = text;
+    $("look-lines").textContent = text;
   } catch (e) { /* preview is a nicety */ }
 }
 
-document.getElementById("options-title").closest("section")
-  .addEventListener("input", queueLayout);
+// Changing the look shows its preview, unless a run's log is being watched
+$("look-title").closest("section").addEventListener("input", () => {
+  queueLayout();
+  updatePlan();
+  if (!running && SHORT.matches) showTab("preview");
+});
 
 // ---------- start up ----------
 
 (async function init() {
   loadOptions();
   showConfidence();
+  updateExistingHelp();
   updateLayout();
+  idleLog();
+  showTab("preview");
   try {
     const state = await api("/api/state");
     $("version").textContent = "v" + state.version;
-    form.get("jobs").max = state.cpus;
+    input("jobs").max = state.cpus;
     renderPlayers(state.devices);
-    if (state.running) setRunning(true);
+    if (state.running) { setRunning(true); showTab("log"); }
+    runScan();
     listen();
   } catch (err) {
     showError(TOKEN
