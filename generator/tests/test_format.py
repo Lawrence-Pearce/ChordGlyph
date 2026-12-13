@@ -12,7 +12,11 @@ from .conftest import make_data
     (1, "A:min7", "Am7"),
     (1, "G:7/3", "G7/3"),
     (2, "G:7/3", "G7"),
-    (2, "B:hdim7", "Bm7b5"),
+    (2, "B:hdim7", "Bø"),
+    (1, "B:hdim7", "Bm7b5"),
+    (2, "G#:sus4", "G#s4"),
+    (2, "C:sus2", "Cs2"),
+    (1, "G#:sus4", "G#sus4"),
     (2, "D:dim", "Dd"),
     (1, "D:dim", "Ddim"),
     (2, "N", "N"),
@@ -119,3 +123,40 @@ def test_eta_leaves_out_reused_files():
     p.reused_time = 0.0
     p.update("b")
     assert p._eta_seconds(10.0) == 10.0 * 2
+
+
+ROOTS = ["A", "A#", "B", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#"]
+
+
+@pytest.mark.parametrize("ascii_only", [False, True])
+def test_short_names_stay_short(configure, ascii_only):
+    # the widest name sets every cell's width: 4 characters at most, except
+    # minor-major 7th (G#mM7), as docs/chord-names.md says
+    configure(compact_level=2, ascii_only=ascii_only)
+    for root in ROOTS:
+        for quality in pipeline.QUALITY_SHORT:
+            limit = 5 if quality == "minmaj7" else 4
+            assert len(pipeline.compact_chord(f"{root}:{quality}")) <= limit, (root, quality)
+
+
+def test_ascii_only_writes_h_for_half_diminished(configure):
+    configure(compact_level=2, ascii_only=True)
+    assert pipeline.compact_chord("B:hdim7") == "Bh"
+    for root in ROOTS:
+        for quality in pipeline.QUALITY_SHORT:
+            assert pipeline.compact_chord(f"{root}:{quality}").isascii()
+
+
+def test_chord_names_page_matches_the_code(configure):
+    """docs/chord-names.md shows every quality at every level: keep it true."""
+    import re
+    from pathlib import Path
+    page = Path(__file__).parents[2] / "docs" / "chord-names.md"
+    rows = re.findall(r"^\| [^|`]+ \| `(C:[^`]+)` \| `([^`]+)` \| `([^`]+)` \|$",
+                      page.read_text(encoding="utf-8"), re.M)
+    assert {harte.split(":")[1] for harte, _, _ in rows} == set(pipeline.QUALITY_SHORT)
+    for harte, bass, short in rows:
+        configure(compact_level=1)
+        assert pipeline.compact_chord(harte) == bass, harte
+        configure(compact_level=2)
+        assert pipeline.compact_chord(harte) == short, harte

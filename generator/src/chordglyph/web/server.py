@@ -43,7 +43,7 @@ DEFAULT_PORT = 47613
 # Options the page may set, with the type each must have.
 GUI_OPTIONS = {
     "compact_level": int, "subdivisions": int, "repeat_chord_names": bool,
-    "confidence_threshold": float, "jobs": int, "existing": str,
+    "confidence_threshold": float, "jobs": int, "existing": str, "ascii_only": bool,
 }
 DEFAULTS = {f.name: f.default for f in fields(Config) if f.name in GUI_OPTIONS}
 DEFAULTS["existing"] = "skip"
@@ -58,8 +58,9 @@ EXISTING = {
 }
 
 # Four bars of 4/4 at 120 bpm for the layout preview: steady chords, a
-# change mid-bar, and one quick passing chord the model is unsure of, so
-# the confidence setting visibly drops it.
+# change mid-bar, a half-diminished and a sus chord (the names that change
+# most between levels), and one quick passing chord the model is unsure
+# of, so the confidence setting visibly drops it.
 LAYOUT_SAMPLE = {
     "beats": [i * 0.5 for i in range(17)],
     "downbeats": [0.0, 2.0, 4.0, 6.0, 8.0],
@@ -68,9 +69,10 @@ LAYOUT_SAMPLE = {
         [1.0, 2.0, "A:min7", 0.8],
         [2.0, 3.5, "F:maj7/3", 0.85],
         [3.5, 4.0, "G:7/5", 0.35],
-        [4.0, 6.0, "C:maj/3", 0.9],
-        [6.0, 7.0, "G:sus4", 0.75],
-        [7.0, 8.0, "G:7", 0.85],
+        [4.0, 5.0, "B:hdim7", 0.8],
+        [5.0, 6.0, "E:7/3", 0.8],
+        [6.0, 7.0, "A:sus4", 0.75],
+        [7.0, 8.0, "A:min", 0.85],
     ],
 }
 LAYOUT_SOURCE = [
@@ -78,9 +80,10 @@ LAYOUT_SOURCE = [
     {"bar": 1, "chord": "A:min7", "beats": "2"},
     {"bar": 2, "chord": "F:maj7/3", "beats": "3"},
     {"bar": 2, "chord": "G:7/5", "beats": "1, model unsure"},
-    {"bar": 3, "chord": "C:maj/3", "beats": "4"},
-    {"bar": 4, "chord": "G:sus4", "beats": "2"},
-    {"bar": 4, "chord": "G:7", "beats": "2"},
+    {"bar": 3, "chord": "B:hdim7", "beats": "2"},
+    {"bar": 3, "chord": "E:7/3", "beats": "2"},
+    {"bar": 4, "chord": "A:sus4", "beats": "2"},
+    {"bar": 4, "chord": "A:min", "beats": "2"},
 ]
 
 class Job:
@@ -314,7 +317,7 @@ class Handler(BaseHTTPRequestHandler):
         if (not folder or not real.endswith(".chord")
                 or os.path.commonpath([real, folder]) != folder or not os.path.isfile(real)):
             return self._send(HTTPStatus.FORBIDDEN)
-        with open(real, encoding="utf-8", errors="replace") as f:
+        with open(real, encoding="utf-8-sig", errors="replace") as f:
             lines = [next(f, "") for _ in range(PREVIEW_LINES)]
         self._json({"lines": [line.rstrip("\n") for line in lines if line]})
 

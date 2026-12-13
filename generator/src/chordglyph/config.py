@@ -45,6 +45,7 @@ class Config:
     subdivisions: int = 2   # chord cells per beat
     confidence_threshold: float = 0.0 # drop chord segments below this
     repeat_chord_names: bool = True # re-print chord name at the start of a bar
+    ascii_only: bool = False # short names: half-diminished as h, not ø
 
     # beat tracker
     device: str = "auto"  # auto = cuda if available, else cpu
@@ -126,9 +127,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--compact-level", type=int, choices=(0, 1, 2), default=d["compact_level"],
-        help="Chord label style. 0 = full Harte (C:maj), "
-             "1 = short names, keep bass (Cm/E), "
-             "2 = short names, drop bass (Cm). (default: %(default)s)",
+        help="Chord label style. 0 = full Harte (C:min/b3), "
+             "1 = short names, keep bass (Cm/b3), "
+             "2 = shortest names, drop bass (Cm). Every name at each "
+             "level: docs/chord-names.md. (default: %(default)s)",
     )
     p.add_argument(
         "--subdivisions", type=int, metavar="N", default=d["subdivisions"],
@@ -155,6 +157,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=d["confidence_threshold"],
         help="Discard chord segments with confidence below X (0.0-1.0). "
              "(default: %(default)s, keep all)",
+    )
+    p.add_argument(
+        "--ascii", dest="ascii_only", action="store_true", default=d["ascii_only"],
+        help="With --compact-level 2, write half-diminished chords as h "
+             "instead of ø, for player fonts that don't have ø. "
+             "(default: off)",
     )
     p.add_argument(
         "--no-repeat-chord-names", dest="repeat_chord_names",

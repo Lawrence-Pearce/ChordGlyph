@@ -64,7 +64,7 @@ def test_reformat_writes_charts_and_reports_events(configure, tmp_path):
     events = []
     pipeline.reformat_all(listener=events.append)
     chart = tmp_path / "Album" / "Chords" / "song.chord"
-    assert chart.read_text().startswith("[00:00.00]")
+    assert chart.read_text(encoding="utf-8-sig").startswith("[00:00.00]")
     assert [e["type"] for e in events] == ["start", "file", "done"]
     assert events[1]["output"] == str(chart)
 
@@ -111,7 +111,7 @@ def test_unchanged_chart_is_not_rewritten(tmp_path):
     pipeline.write_to_file(chart, "same")
     assert chart.stat().st_mtime == 0
     pipeline.write_to_file(chart, "changed")
-    assert chart.read_text() == "changed"
+    assert chart.read_text(encoding="utf-8-sig") == "changed"
 
 
 def test_relayout_of_cached_charts_never_loads_models(configure, tmp_path, monkeypatch):
@@ -129,7 +129,8 @@ def test_relayout_of_cached_charts_never_loads_models(configure, tmp_path, monke
     assert [(e["name"], e["reused"], e["error"]) for e in files] == [
         (os.path.join("Album", "cached.mp3"), True, "")]
     assert events[-1]["type"] == "done"
-    assert (album / "Chords" / "cached.chord").read_text().startswith("[00:00.00]")
+    chart = (album / "Chords" / "cached.chord").read_text(encoding="utf-8-sig")
+    assert chart.startswith("[00:00.00]")
 
 
 def test_cached_charts_come_before_loading_models(configure, tmp_path, monkeypatch):
@@ -141,3 +142,14 @@ def test_cached_charts_come_before_loading_models(configure, tmp_path, monkeypat
                         lambda f: (order.append(os.path.basename(f)), (f, ""))[1])
     pipeline.run_jobs(listener=lambda e: None)
     assert order == ["cached.mp3", "load", "new.mp3"]
+
+
+def test_charts_start_with_a_utf8_byte_order_mark(tmp_path):
+    # without it the chord player reads the file in its default codepage,
+    # usually Latin-1, and ø comes out as two wrong characters
+    chart = tmp_path / "Chords" / "song.chord"
+    pipeline.write_to_file(chart, "[00:00.00] Bø | %\n")
+    assert chart.read_bytes().startswith(b"\xef\xbb\xbf")
+    os.utime(chart, (0, 0))
+    pipeline.write_to_file(chart, "[00:00.00] Bø | %\n")
+    assert chart.stat().st_mtime == 0       # unchanged: not rewritten

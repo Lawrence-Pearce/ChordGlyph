@@ -63,6 +63,16 @@ ambient). Nothing to fix there.
 **A song fails with "LibsndfileError" or "InvalidDataError"**
 The file is damaged, or it's DRM-protected (old iTunes Store `.m4p` files).
 
+**A chord shows as a box (like `B□`)**
+It's a half-diminished chord, written `ø`, and your player's font doesn't
+have that symbol. In step 2, tick **Write half-diminished as h, not ø**,
+then make the charts again with **Update their look** chosen. See
+[chord names](chord-names.md).
+
+**A chord name looks odd (`Cs4`, `Ca`, `CM7`)**
+Short names are abbreviated to fit small screens: `s4` is sus4, `a`
+augmented, `M7` major 7th. [Chord names](chord-names.md) lists them all.
+
 **The chords are wrong**
 The models make mistakes, especially in dense mixes, heavy distortion and
 songs with key changes. Try **Hide chords the model is unsure of** around

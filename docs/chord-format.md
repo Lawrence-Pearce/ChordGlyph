@@ -53,28 +53,28 @@ you writing anything else there (lyrics, section names like `Chorus`).
 
 ## Chord names
 
-ChordGlyph shortens the model's Harte notation (`root:quality/bass`):
+ChordGlyph writes chord names at one of three levels, shortening the
+model's Harte notation (`root:quality/bass`):
 
-| Harte | Short | Short with bass |
+| Full | Bass | Short |
 |---|---|---|
-| `C:maj` | `C` | `C` |
-| `A:min` | `Am` | `Am` |
-| `G:7/3` | `G7` | `G7/3` |
-| `F:maj7` | `FM7` | `Fmaj7` |
-| `D:dim` | `Dd` | `Ddim` |
-| `E:aug` | `Ea` | `Eaug` |
-| `B:hdim7` | `Bm7b5` | `Bm7b5` |
-| `C:sus4` | `Csus4` | `Csus4` |
+| `G:7/3` | `G7/3` | `G7` |
+| `G#:sus4` | `G#sus4` | `G#s4` |
+| `B:hdim7` | `Bm7b5` | `Bø` |
 
-The bass is written as an interval from the root (`/3` is the third, `/5`
-the fifth), as the model gives it.
+[Chord names](chord-names.md) lists every chord at every level, with the
+roots, bass intervals and other symbols.
 
 ## Encoding
 
-ChordGlyph writes UTF-8. Files with a UTF-8 or UTF-16 byte-order mark are
-detected automatically; for others the plugin uses **Chord Settings ›
-Encoding**. Chord names are plain ASCII, so this only matters for titles
-and anything you add yourself.
+ChordGlyph writes UTF-8 with a byte-order mark, so the plugin always reads
+it as UTF-8. That matters for `ø` (half-diminished, in short names), and
+for titles and anything you add yourself.
+
+Files with a UTF-8 or UTF-16 byte-order mark are detected automatically;
+for others the plugin uses **Chord Settings › Encoding**. If you write a
+file by hand in UTF-8 without a byte-order mark and it has anything beyond
+plain ASCII in it, set that to UTF-8.
 
 ## Where files go
 

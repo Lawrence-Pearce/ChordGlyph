@@ -166,6 +166,7 @@ Still stuck? [Open an issue](https://github.com/Lawrence-Pearce/ChordGlyph/issue
 ## More documentation
 
 - [Usage guide](docs/usage.md): every setting, and the command-line version
+- [Chord names](docs/chord-names.md): every chord at each level of detail
 - [The `.chord` format](docs/chord-format.md), to write or fix charts by hand
 - [Example chart](examples/whatdoyousee/) for the song in the demo
 - [Building from source](docs/building.md) and [contributing](CONTRIBUTING.md)

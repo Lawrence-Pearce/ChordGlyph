@@ -81,7 +81,9 @@
 
       <div class="settings">
         <fieldset class="choice">
-          <legend>Chord names</legend>
+          <legend>Chord names
+            <a class="legend-link" target="_blank" rel="noopener"
+               href="https://github.com/Lawrence-Pearce/ChordGlyph/blob/main/docs/chord-names.md">every name</a></legend>
           <label><input type="radio" name="compact_level" value="2" checked>
             <span>Short <span class="typed">G7</span></span></label>
           <label><input type="radio" name="compact_level" value="1">
@@ -101,6 +103,12 @@
 
         <label class="check"><input type="checkbox" name="repeat_chord_names" checked>
           Repeat the chord name at the start of each line</label>
+
+        <label class="check"
+               title="Short names only. A few player fonts have no ø and show a box instead.">
+          <input type="checkbox" name="ascii_only">
+          <span>Write half-diminished as <span class="typed">h</span>, not <span class="typed">ø</span>
+            <span class="inline-help">for fonts without <span class="typed">ø</span></span></span></label>
 
         <label class="field" for="confidence">
           <span>Hide chords the model is unsure of</span>
