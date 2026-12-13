@@ -130,7 +130,7 @@ def format_chords(data, cfg=None):
     if len(beats) < 2:
         raise ChordGlyphError("couldn't find a beat (too short, silent, or no rhythm)")
 
-    _, beats_per_bar = get_time_sig(beats, downbeats)
+    bar_lengths, _ = get_time_sig(beats, downbeats)
 
     if cfg.subdivisions > 1:
     # High division will give better accuracy at the cost of wasted space
@@ -139,7 +139,7 @@ def format_chords(data, cfg=None):
 
         beats =  np.interp(idx_fine, idx, beats)
 
-    return make_chord_cells(data["chords"], beats, beats_per_bar, cfg)
+    return make_chord_cells(data["chords"], beats, bar_lengths, cfg)
 
 
 def format_time(seconds):
@@ -159,19 +159,53 @@ def chords_to_beats(raw_chords, beat_length, cfg=None):
         for i in range(1, beats_spanned):
             yield start + i * beat_length, "%"
 
-def replace_filler(cells, beats_per_bar):
-    """Put the chord name again at the start of every bar, replacing %."""
+def replace_filler(cells, line_lengths):
+    """Put the chord name again at the start of every line, replacing %."""
+    if np.isscalar(line_lengths):
+        # uniform lines: keep the old int interface working
+        step = max(1, int(line_lengths))
+        starts = set(range(0, len(cells), step))
+    else:
+        starts = set()
+        position = 0
+        for length in line_lengths:
+            starts.add(position)
+            position += max(1, int(length))
+
     chord_name = ""
     for i in range(len(cells)):
         if cells[i][1] != "%":
             chord_name = cells[i][1]
-        if i % beats_per_bar == 0 and chord_name != "":
+        if i in starts and chord_name != "":
             cells[i] = (cells[i][0], chord_name)
 
     return cells
 
 
-def make_chord_cells(raw_chords, beats, beats_per_bar, cfg=None):
+def line_lengths(bar_lengths, subdivisions, total_cells):
+    """Cells on each line: one per beat of the bar, so a bar with B beats
+    gets `subdivisions` lines of B cells. Lines after the last known bar use
+    the song's usual bar length."""
+    if np.isscalar(bar_lengths):
+        bar_lengths = [int(bar_lengths)]
+    bars = [int(length) for length in bar_lengths if length > 0]
+    if bars:
+        usual = int(np.bincount(bars).argmax())
+    else:
+        usual = 4
+        bars = [usual]
+
+    lengths = [length for length in bars
+               for _ in range(max(1, int(subdivisions)))]
+    covered = sum(lengths)
+    step = usual * max(1, int(subdivisions))
+    while covered < total_cells:
+        lengths.extend([usual] * max(1, int(subdivisions)))
+        covered += step
+    return lengths
+
+
+def make_chord_cells(raw_chords, beats, bar_lengths, cfg=None):
     """call chord extract and place chords into cells"""
     cfg = cfg or CONFIG
     chords_content = ""
@@ -183,12 +217,16 @@ def make_chord_cells(raw_chords, beats, beats_per_bar, cfg=None):
         raise ChordGlyphError("no chords found (try a lower --confidence-threshold)")
 
     cell_width = max(len(label) for _, label in cells)
+    lengths = line_lengths(bar_lengths, cfg.subdivisions, len(cells))
 
     if cfg.repeat_chord_names:
-        cells = replace_filler(cells, beats_per_bar)
+        cells = replace_filler(cells, lengths)
 
-    for i in range(0, len(cells), beats_per_bar):
-        bar = cells[i:i + beats_per_bar]
+    position = 0
+    for length in lengths:
+        if position >= len(cells):
+            break
+        bar = cells[position:position + length]
         bar_start_time = bar[0][0]
 
         row = ""
@@ -197,14 +235,62 @@ def make_chord_cells(raw_chords, beats, beats_per_bar, cfg=None):
 
         row = row[:-1]
         chords_content += f"[{format_time(bar_start_time)}] {row}\n"
+        position += length
     return chords_content
 
+MIN_METER_RUN = 2   # bars: a lone odd bar is more likely tracking noise
+
+
+def smooth_bar_lengths(bar_lengths, min_run=MIN_METER_RUN):
+    """Ignore one-off bar lengths, but keep meter changes that last.
+
+    The beat tracker sometimes mistakes a downbeat, leaving a single bar of
+    5 beats in a 4/4 song. A length that only lasts fewer than `min_run`
+    bars is treated as a glitch and replaced with the song's usual length.
+    """
+    lengths = np.asarray(bar_lengths, dtype=int)
+    if lengths.size == 0:
+        return lengths
+
+    positive = lengths[lengths > 0]
+    usual = int(np.bincount(positive).argmax()) if positive.size else 4
+    lengths = lengths.copy()
+    lengths[lengths < 1] = usual
+
+    runs = []
+    start = 0
+    while start < len(lengths):
+        end = start + 1
+        while end < len(lengths) and lengths[end] == lengths[start]:
+            end += 1
+        runs.append((int(lengths[start]), start, end))
+        start = end
+
+    smoothed = lengths.copy()
+    for index, (length, start, end) in enumerate(runs):
+        if length == usual or end - start >= min_run:
+            continue
+        before = runs[index - 1][0] if index > 0 else None
+        after = runs[index + 1][0] if index + 1 < len(runs) else None
+        if before is not None and before == after:
+            replacement = before        # a blip inside one steady section
+        elif before is None and after is not None:
+            replacement = after         # a blip at the start of the song
+        elif after is None and before is not None:
+            replacement = before        # a blip at the end of the song
+        else:
+            replacement = usual         # between two different sections
+        smoothed[start:end] = replacement
+    return smoothed
+
+
 def get_time_sig(beats, downbeats):
-    """Calculates the overall beat. TODO: Make sliding window to deal with meter changes"""
+    """Return each bar's beat count (with tracking glitches smoothed out)
+    and the song's most common beat count."""
     if len(downbeats) < 2:
         return np.array([], dtype=int), 4      # not enough bars to tell: assume 4/4
     db_idx = np.abs(beats[:, None] - downbeats[None, :]).argmin(axis=0)
-    beats_per_bar = np.diff(db_idx)  # e.g. [4 4 4 4 3 4 4 ...]
+    beats_per_bar = smooth_bar_lengths(np.diff(db_idx))  # e.g. [4 4 4 4 3 4 4 ...]
 
     time_sig_numerator = int(np.bincount(beats_per_bar).argmax())  # most common value
     if time_sig_numerator < 1:

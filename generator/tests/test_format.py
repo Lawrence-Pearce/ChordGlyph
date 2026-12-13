@@ -76,6 +76,40 @@ def test_time_signature_from_downbeats():
     assert numerator == 3
 
 
+def test_one_off_bar_length_is_ignored():
+    beats = np.arange(0, 40) * 0.5
+    downbeats = beats[[0, 4, 8, 13, 17, 21, 28, 35]]
+    lengths, numerator = pipeline.get_time_sig(beats, downbeats)
+    assert lengths.tolist() == [4, 4, 4, 4, 4, 7, 7]
+    assert numerator == 4
+
+
+def test_one_off_bar_takes_its_neighbours_length():
+    assert pipeline.smooth_bar_lengths([7, 7, 5, 7, 7]).tolist() == [7, 7, 7, 7, 7]
+
+
+def test_meter_change_keeps_its_own_bar_length(configure):
+    beats = np.arange(0, 32) * 0.5
+    downbeats = beats[[0, 4, 8, 12, 19, 26, 30]]
+    data = make_data(chords=[[0.0, 16.0, "C:maj", 0.9]])
+    data["beats"] = beats.tolist()
+    data["downbeats"] = downbeats.tolist()
+    configure(subdivisions=1, repeat_chord_names=False)
+    lines = pipeline.format_chords(data).splitlines()
+    assert [line.count("|") + 1 for line in lines] == [4, 4, 4, 7, 7, 4, 2]
+
+
+def test_meter_change_with_subdivisions_splits_each_bar(configure):
+    beats = np.arange(0, 32) * 0.5
+    downbeats = beats[[0, 4, 8, 12, 19, 26, 30]]
+    data = make_data(chords=[[0.0, 16.0, "C:maj", 0.9]])
+    data["beats"] = beats.tolist()
+    data["downbeats"] = downbeats.tolist()
+    configure(subdivisions=2, repeat_chord_names=False)
+    lines = pipeline.format_chords(data).splitlines()
+    assert [line.count("|") + 1 for line in lines] == [4, 4, 4, 4, 4, 4, 7, 7, 7, 7, 4, 4, 4]
+
+
 def test_too_few_downbeats_assumes_four(configure):
     configure(subdivisions=1)
     data = make_data()
