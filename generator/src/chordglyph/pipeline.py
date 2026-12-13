@@ -45,6 +45,9 @@ CACHE_VERSION = 2   # bump if the layout of the cached dict changes
 CACHE_EXT = ".json"
 LEGACY_CACHE_EXT = ".pkl"   # version 1 caches, read once and converted
 
+PLAYER_TIME_LIMIT = 100 * 60   # seconds: the player reads at most two minute digits
+CHART_TRUNCATED_NOTE = "only the first 99:59 is charted (the player can't show more)"
+
 
 class ChordGlyphError(Exception):
     """A per-file problem worth showing to the user as-is."""
@@ -121,8 +124,12 @@ def compact_chord(harte, cfg=None):
     return root + quality_names.get(quality, quality) + (slash + bass)
 
 
-def format_chords(data, cfg=None):
-    """Turn cached inference results into the text of a .chord file."""
+def format_chords(data, cfg=None, report=None):
+    """Turn cached inference results into the text of a .chord file.
+
+    A chart that would run past the player's 99:59 stops there; `report`
+    (default: stderr) is told why, so the caller can log it for the song.
+    """
     cfg = cfg or CONFIG
     beats = np.asarray(data["beats"], dtype=np.float64)
     downbeats = np.asarray(data["downbeats"], dtype=np.float64)
@@ -139,13 +146,13 @@ def format_chords(data, cfg=None):
 
         beats =  np.interp(idx_fine, idx, beats)
 
-    return make_chord_cells(data["chords"], beats, beats_per_bar, cfg)
+    return make_chord_cells(data["chords"], beats, beats_per_bar, cfg, report)
 
 
 def format_time(seconds):
     """Seconds as mm:ss.xx, the lyric-file time tag format the plugin reads.
     Minutes keep counting past 59 (e.g. 72:05.10). The plugin reads at most
-    two minute digits, so anything past 99:59 can't be shown."""
+    two minute digits, so charts stop at PLAYER_TIME_LIMIT (see below)."""
     minutes = int(seconds // 60)
     secs = seconds % 60
     return f"{minutes:02d}:{secs:05.2f}"
@@ -171,7 +178,7 @@ def replace_filler(cells, beats_per_bar):
     return cells
 
 
-def make_chord_cells(raw_chords, beats, beats_per_bar, cfg=None):
+def make_chord_cells(raw_chords, beats, beats_per_bar, cfg=None, report=None):
     """call chord extract and place chords into cells"""
     cfg = cfg or CONFIG
     chords_content = ""
@@ -190,6 +197,9 @@ def make_chord_cells(raw_chords, beats, beats_per_bar, cfg=None):
     for i in range(0, len(cells), beats_per_bar):
         bar = cells[i:i + beats_per_bar]
         bar_start_time = bar[0][0]
+        if bar_start_time >= PLAYER_TIME_LIMIT:
+            (report or _stderr)(CHART_TRUNCATED_NOTE)
+            break
 
         row = ""
         for _, label in bar:
@@ -393,7 +403,11 @@ def _migrate_legacy_cache(pkl_path):
 # single process functions
 
 def process_single_file(file_path):
-    """Process single music file: infer (or reuse the cache), save output."""
+    """Process single music file: infer (or reuse the cache), save output.
+
+    Return a note worth logging for the song ("" if none), e.g. that the
+    chart stopped at 99:59. It travels back through safe_process because
+    per-file output is silenced while a file is being processed."""
     cache_path = None if CONFIG.reinfer else existing_cache(file_path)
 
     if cache_path is not None:
@@ -405,7 +419,10 @@ def process_single_file(file_path):
         data = infer(signal, sr)
         save_cache(generate_cache_path(file_path), data)
 
-    write_to_file(generate_chord_file_path(file_path), format_chords(data))
+    notes = []
+    write_to_file(generate_chord_file_path(file_path),
+                  format_chords(data, report=notes.append))
+    return notes[0] if notes else ""
 
 
 @contextmanager
@@ -440,16 +457,16 @@ def silence_fds():
 
 
 def safe_process(file_path):
-    """Process one file; return (path, error) instead of raising.
+    """Process one file; return (path, error, note) instead of raising.
     Below verbosity 2, anything printed while processing is hidden."""
     try:
         with silence_fds() if CONFIG.verbosity < 2 else nullcontext():
-            process_single_file(file_path)
-        return file_path, ""
+            note = process_single_file(file_path)
+        return file_path, "", note
     except ChordGlyphError as e:
-        return file_path, str(e)
+        return file_path, str(e), ""
     except Exception as e:
-        return file_path, repr(e)
+        return file_path, repr(e), ""
 
 # Init functions
 # Chord quality names for each level. docs/chord-names.md shows every one of
@@ -659,9 +676,11 @@ def reformat_all(listener=None, stop=None):
             progress.close(stopped=True)
             return
         error = ""
+        notes = []
         output = chord_path_from_cache(cache_path)
         try:
-            write_to_file(output, format_chords(load_cache(cache_path)))
+            write_to_file(output, format_chords(load_cache(cache_path),
+                                                report=notes.append))
         except ChordGlyphError as e:
             error = str(e)
         except Exception as e:
@@ -670,7 +689,7 @@ def reformat_all(listener=None, stop=None):
         song = os.path.join(os.path.dirname(os.path.dirname(cache_path)),
                             os.path.splitext(os.path.basename(cache_path))[0])
         progress.update(_progress_name(song), error, None if error else output,
-                        reused=True)
+                        reused=True, note=notes[0] if notes else "")
     progress.close()
 
 
@@ -733,11 +752,11 @@ def run_jobs(listener=None, stop=None):
         progress = Progress(len(music_files), listener=listener,
                             draw_now=not (slow and CONFIG.use_pool))
 
-        def finish(path, error, reused):
+        def finish(path, error, note="", reused=False):
             log(path, error)
             progress.update(_progress_name(path), error,
                             None if error else generate_chord_file_path(path),
-                            reused=reused)
+                            reused=reused, note=note)
 
         for f in quick:
             if stopped():
@@ -766,8 +785,8 @@ def run_jobs(listener=None, stop=None):
         ctx = multiprocessing.get_context("spawn")
         with ctx.Pool(processes=CONFIG.jobs, initializer=init_worker,
                       initargs=(CONFIG,)) as p:
-            for path, error in p.imap_unordered(safe_process, slow):
-                finish(path, error, reused=False)
+            for path, error, note in p.imap_unordered(safe_process, slow):
+                finish(path, error, note, reused=False)
                 if stopped():
                     break               # leaving the with-block terminates the pool
         progress.close(stopped=stopped())

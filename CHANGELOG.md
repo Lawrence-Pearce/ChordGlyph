@@ -12,6 +12,8 @@
   reads them as UTF-8
 - New [chord names](docs/chord-names.md) page listing every chord at each
   level, linked from the app
+- A chart stops at 99:59, since the player cannot show later times, and
+  the log notes that for the song
 
 ## v0.1.0 (12 December 2026)
 

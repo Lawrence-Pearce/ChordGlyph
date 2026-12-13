@@ -495,6 +495,7 @@ function handle(event) {
         tally.charted++;
         logLine(["t-new t-tag", "charted"], event.name);
       }
+      if (!event.error && event.note) logLine(["t-dim", "  " + event.note]);
       if (!event.error && event.output) queuePreview(event.output, event.name);
       break;
     case "fatal":

@@ -106,6 +106,34 @@ def test_long_songs_keep_counting_minutes():
     assert pipeline.format_time(72 * 60 + 5.1) == "72:05.10"
 
 
+def test_charts_stop_at_99_59(configure, capsys):
+    configure(subdivisions=1)
+    # 102 minutes at 120 bpm in 4/4: bars every 2s, up to 99:58
+    data = make_data(n_beats=12_201, chords=[[0.0, 6_120.0, "C:maj", 0.9]])
+    lines = pipeline.format_chords(data).splitlines()
+    assert lines[-1].startswith("[99:58.00]")
+    assert all(int(line[1:line.index(":")]) < 100 for line in lines)
+    note = "only the first 99:59 is charted (the player can't show more)"
+    assert note in capsys.readouterr().err
+
+
+def test_truncation_note_can_go_to_the_caller(configure, capsys):
+    # process_single_file collects the note this way, so it can log it for
+    # the song even though per-file output is silenced while processing
+    configure(subdivisions=1)
+    notes = []
+    data = make_data(n_beats=12_201, chords=[[0.0, 6_120.0, "C:maj", 0.9]])
+    pipeline.format_chords(data, report=notes.append)
+    assert notes == ["only the first 99:59 is charted (the player can't show more)"]
+    assert capsys.readouterr().err == ""
+
+
+def test_no_note_when_the_song_fits_the_player(configure, data, capsys):
+    configure(subdivisions=1)
+    assert pipeline.format_chords(data)
+    assert capsys.readouterr().err == ""
+
+
 def test_explicit_config_leaves_the_run_config_alone(configure, data):
     from dataclasses import replace
     run_cfg = configure(compact_level=2, subdivisions=1)

@@ -48,8 +48,9 @@ class Progress:
         if draw_now:                # off when others may still print (pool startup)
             self._draw()
 
-    def update(self, name, error="", output=None, reused=False):
-        """Record one finished job; report `error` above the bar if it failed.
+    def update(self, name, error="", output=None, reused=False, note=""):
+        """Record one finished job; report `error` above the bar if it failed,
+        else `note` (something worth knowing about a song that succeeded).
         `output` (the file written) is passed on to the listener only.
         `reused` marks a job that reused cached results: it took moments, so
         it doesn't count towards the time per song behind the ETA."""
@@ -63,10 +64,12 @@ class Progress:
         if error:
             self.failed += 1
             self._print(f"Failed: {name}: {error}")
+        elif note:
+            self._print(f"Note: {name}: {note}")
         elapsed = time.perf_counter() - self.start
         self._emit({
-            "type": "file", "name": name, "error": error, "output": output,
-            "reused": reused,
+            "type": "file", "name": name, "error": error, "note": note,
+            "output": output, "reused": reused,
             "done": self.done, "failed": self.failed, "total": self.total,
             "elapsed": elapsed, "eta": self._eta_seconds(elapsed),
         })
