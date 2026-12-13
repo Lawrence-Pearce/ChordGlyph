@@ -72,8 +72,14 @@ This downloads about 3 GB more.
 
 ## Updating
 
-Download the new release and run its installer. It replaces the old version.
-Your charts and settings are kept.
+Download the new release and run its installer, the same way as the first
+time. It updates the copy you have:
+
+- your charts, settings and the downloaded models are kept
+- only the libraries that changed are downloaded, so it usually takes a
+  minute or two
+- if anything goes wrong part way, the previous version is put back, and
+  the installer says where its log is
 
 ## Uninstalling
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Updating is quicker and safer: running a newer installer over an existing
+  copy only downloads what changed, keeps a GPU install on the GPU, and puts
+  the previous version back if anything fails
 - Charts keep to the beat: every bar starts a new line on its downbeat, and
   each cell is exactly one beat (or part of one), holding the chord playing
   then. Before, chords that didn't last a whole number of beats, or a short
