@@ -11,6 +11,7 @@ import csv
 import json
 import multiprocessing
 import os
+import pickle
 import sys
 import time
 import warnings
@@ -48,6 +49,16 @@ LEGACY_CACHE_EXT = ".pkl"   # version 1 caches, read once and converted
 
 class ChordGlyphError(Exception):
     """A per-file problem worth showing to the user as-is."""
+
+
+class DamagedCacheError(ChordGlyphError):
+    """A song's saved results can't be read (cut short, edited by hand, or
+    from a version of ChordGlyph that saved them differently)."""
+
+
+class NeedsListening(Exception):
+    """Raised instead of listening, when listening isn't allowed (the models
+    aren't loaded yet): the song goes in the queue for listening instead."""
 
 
 # inference: raw model output only, no formatting, so it can be cached
@@ -359,12 +370,19 @@ def save_cache(cache_path, data):
 
 
 def load_cache(cache_path):
-    """Load cached inference results, converting a legacy pickle cache to JSON."""
-    if cache_path.endswith(LEGACY_CACHE_EXT):
-        return _migrate_legacy_cache(cache_path)
-    data = json.loads(Path(cache_path).read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or data.get("version") != CACHE_VERSION:
-        raise ValueError(f"unsupported cache format in {cache_path}")
+    """Load cached inference results, converting a legacy pickle cache to
+    JSON. Raises DamagedCacheError if the file can't be used."""
+    try:
+        if cache_path.endswith(LEGACY_CACHE_EXT):
+            return _migrate_legacy_cache(cache_path)
+        data = json.loads(Path(cache_path).read_text(encoding="utf-8"))
+    except (ValueError, KeyError, TypeError, EOFError, pickle.UnpicklingError) as e:
+        # JSONDecodeError and UnicodeDecodeError are ValueErrors
+        raise DamagedCacheError("its saved results are damaged") from e
+    if (not isinstance(data, dict) or data.get("version") != CACHE_VERSION
+            or not all(isinstance(data.get(key), list)
+                       for key in ("beats", "downbeats", "chords"))):
+        raise DamagedCacheError("its saved results are damaged or from another version")
     return data
 
 
@@ -372,8 +390,6 @@ def _migrate_legacy_cache(pkl_path):
     """Read a version 1 cache (pickle, from before the public release) and
     save it as JSON next to it. Pickles can run code when loaded, so this is
     only for caches you made yourself; delete .pkl files you didn't."""
-    import pickle
-
     with open(pkl_path, "rb") as f:
         old = pickle.load(f)  # noqa: S301 - see docstring
     if not isinstance(old, dict) or old.get("version") != 1:
@@ -392,13 +408,20 @@ def _migrate_legacy_cache(pkl_path):
 
 # single process functions
 
-def process_single_file(file_path):
-    """Process single music file: infer (or reuse the cache), save output."""
+def process_single_file(file_path, listen=True):
+    """Process single music file: infer (or reuse the cache), save output.
+    A damaged cache is listened to again, unless `listen` is False: then
+    NeedsListening is raised, for a caller that hasn't loaded the models."""
     cache_path = None if CONFIG.reinfer else existing_cache(file_path)
+    data = None
 
     if cache_path is not None:
-        data = load_cache(cache_path)
-    else:
+        try:
+            data = load_cache(cache_path)
+        except DamagedCacheError:
+            if not listen:
+                raise NeedsListening from None
+    if data is None:
         signal, sr = load_mono(file_path)
         if len(signal) < sr * 2:
             raise ChordGlyphError("shorter than 2 seconds")
@@ -439,13 +462,16 @@ def silence_fds():
             os.close(fd)
 
 
-def safe_process(file_path):
+def safe_process(file_path, listen=True):
     """Process one file; return (path, error) instead of raising.
-    Below verbosity 2, anything printed while processing is hidden."""
+    Below verbosity 2, anything printed while processing is hidden.
+    NeedsListening (only with listen=False) is passed on."""
     try:
         with silence_fds() if CONFIG.verbosity < 2 else nullcontext():
-            process_single_file(file_path)
+            process_single_file(file_path, listen)
         return file_path, ""
+    except NeedsListening:
+        raise
     except ChordGlyphError as e:
         return file_path, str(e)
     except Exception as e:
@@ -662,6 +688,8 @@ def reformat_all(listener=None, stop=None):
         output = chord_path_from_cache(cache_path)
         try:
             write_to_file(output, format_chords(load_cache(cache_path)))
+        except DamagedCacheError as e:
+            error = f"{e}: make its chart again with --reinfer"
         except ChordGlyphError as e:
             error = str(e)
         except Exception as e:
@@ -724,7 +752,7 @@ def run_jobs(listener=None, stop=None):
     # away, and only load the models (or start workers) for songs that need
     # listening to. find_music_files already puts the cached ones first.
     quick = [f for f in music_files if _reuses_cache(f)]
-    slow = music_files[len(quick):]
+    slow = music_files[len(quick):]         # grows if a cache turns out damaged
 
     def stopped():
         return stop is not None and stop.is_set()
@@ -743,7 +771,12 @@ def run_jobs(listener=None, stop=None):
             if stopped():
                 progress.close(stopped=True)
                 return
-            finish(*safe_process(f), reused=True)
+            try:
+                finish(*safe_process(f, listen=False), reused=True)
+            except NeedsListening:
+                progress.message(f"Listening to {_progress_name(f)} again: "
+                                 "its saved results are damaged")
+                slow.append(f)
 
         if not slow or stopped():
             progress.close(stopped=stopped())
@@ -764,13 +797,38 @@ def run_jobs(listener=None, stop=None):
         # pool: model loading happens in the workers, so early ETAs run a bit long
         progress.message(f"Starting {CONFIG.jobs} workers...")
         ctx = multiprocessing.get_context("spawn")
-        with ctx.Pool(processes=CONFIG.jobs, initializer=init_worker,
-                      initargs=(CONFIG,)) as p:
-            for path, error in p.imap_unordered(safe_process, slow):
+        with ctx.Pool(processes=CONFIG.jobs, initializer=_init_pool_worker,
+                      initargs=(CONFIG, _LOAD_MODELS)) as p:
+            for path, error, load_error in p.imap_unordered(_pool_process, slow):
+                if load_error:
+                    # leaving the with-block terminates the pool
+                    raise ChordGlyphError(f"couldn't load the models: {load_error}")
                 finish(path, error, reused=False)
                 if stopped():
-                    break               # leaving the with-block terminates the pool
+                    break
         progress.close(stopped=stopped())
+
+
+# A worker whose initializer raises is replaced by a new one that fails the
+# same way, forever, and the run never ends. So the initializer keeps the
+# error, and the worker hands it back with the first song it's given.
+_LOAD_MODELS = init_worker      # swapped in tests for a loader that fails
+_LOAD_ERROR = None
+
+
+def _init_pool_worker(cfg, load_models):
+    global _LOAD_ERROR
+    try:
+        load_models(cfg)
+    except BaseException as e:      # noqa: BLE001 - reported with the first song
+        misc_init(cfg)
+        _LOAD_ERROR = f"{type(e).__name__}: {e}"
+
+
+def _pool_process(file_path):
+    if _LOAD_ERROR is not None:
+        return file_path, "", _LOAD_ERROR
+    return (*safe_process(file_path), None)
 
 
 # launcher
