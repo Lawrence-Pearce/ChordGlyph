@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Charts keep to the beat: every bar starts a new line on its downbeat, and
+  each cell is exactly one beat (or part of one), holding the chord playing
+  then. Before, chords that didn't last a whole number of beats, or a short
+  silence at the start, could put bars out of line with the music. Use
+  **Update their look** to fix charts you've already made: no listening
+  needed.
 - Shorter short chord names, so one chord no longer widens a whole chart:
   sus chords are `s2` and `s4` (`G#s4`, was `G#sus4`), and half-diminished
   is `ø` (`Bø`, was `Bm7b5`). Use **Update their look** to change charts

@@ -7,6 +7,7 @@ the models.
 
 from __future__ import annotations
 
+import bisect
 import csv
 import json
 import multiprocessing
@@ -102,10 +103,6 @@ def extract_chords(raw_chords, cfg=None):
 
 # output formatting functions
 
-def get_median_difference_beats(beats):
-    differences = np.diff(beats)
-    return np.median(differences)
-
 def compact_chord(harte, cfg=None):
     """Compact harte notation"""
     cfg = cfg or CONFIG
@@ -122,24 +119,105 @@ def compact_chord(harte, cfg=None):
 
 
 def format_chords(data, cfg=None):
-    """Turn cached inference results into the text of a .chord file."""
+    """Turn cached inference results into the text of a .chord file.
+
+    The chart is built on the beat grid: every cell is one beat (or a
+    fraction of one, with subdivisions) and holds the chord sounding at its
+    middle. Lines start on the song's downbeats, so each bar begins a new
+    line wherever the beat tracker found it, and a bar is split into lines
+    of `beats_per_bar` cells (one bar a line at subdivisions 1, half a bar
+    at 2). Beats before the first downbeat (a pickup) get a shorter line.
+    """
     cfg = cfg or CONFIG
     beats = np.asarray(data["beats"], dtype=np.float64)
     downbeats = np.asarray(data["downbeats"], dtype=np.float64)
 
     if len(beats) < 2:
         raise ChordGlyphError("couldn't find a beat (too short, silent, or no rhythm)")
+    beat_length = float(np.median(np.diff(beats)))
+    if not beat_length > 0:
+        raise ChordGlyphError("couldn't work out the beat length")
 
     _, beats_per_bar = get_time_sig(beats, downbeats)
+    bar_starts = _downbeat_indexes(beats, downbeats)
 
     if cfg.subdivisions > 1:
-    # High division will give better accuracy at the cost of wasted space
+        # High division will give better accuracy at the cost of wasted space
         idx = np.arange(len(beats))
         idx_fine = np.linspace(0, len(beats) - 1, (len(beats) - 1) * cfg.subdivisions + 1)
+        beats = np.interp(idx_fine, idx, beats)
+        bar_starts = [i * cfg.subdivisions for i in bar_starts]
 
-        beats =  np.interp(idx_fine, idx, beats)
+    segments = extract_chords(data["chords"], cfg)
+    if not segments:
+        raise ChordGlyphError("no chords found (try a lower --confidence-threshold)")
 
-    return make_chord_cells(data["chords"], beats, beats_per_bar, cfg)
+    # no cells after the music ends (the beat list often ends on its last beat)
+    song_end = max(chord[1] for chord in data["chords"])
+    beats = beats[beats < song_end - 1e-6]
+    if len(beats) == 0:
+        raise ChordGlyphError("couldn't find a beat (too short, silent, or no rhythm)")
+    cell_length = beat_length / cfg.subdivisions
+    ends = np.append(beats[1:], beats[-1] + cell_length)
+    labels = _cell_labels(segments, (beats + ends) / 2)
+    lines = _line_spans(len(beats), bar_starts, beats_per_bar)
+    return _write_lines(beats, labels, lines, cfg.repeat_chord_names)
+
+
+def _downbeat_indexes(beats, downbeats):
+    """The beat each downbeat falls on, in order, without repeats."""
+    if len(downbeats) == 0:
+        return []
+    nearest = np.abs(beats[:, None] - downbeats[None, :]).argmin(axis=0)
+    return sorted({int(i) for i in nearest})
+
+
+def _cell_labels(segments, middles):
+    """The chord name for every cell: the chord sounding at the cell's
+    middle, or "%" while the chord before it is still playing. A cell no
+    chord covers (a gap left by the confidence setting) carries on the
+    chord before it; before the first chord it is "N"."""
+    starts = [seg[0] for seg in segments]
+    labels = []
+    playing = None
+    for middle in middles:
+        i = bisect.bisect_right(starts, middle) - 1
+        chord = segments[i][2] if i >= 0 and middle < segments[i][1] else None
+        if chord is None:
+            chord = playing if playing is not None else "N"
+        labels.append("%" if chord == playing else chord)
+        playing = chord
+    return labels
+
+
+def _line_spans(n_cells, bar_starts, cells_per_line):
+    """(first, last + 1) cell of every line. A line never crosses a bar
+    line, so every downbeat starts a new line."""
+    bounds = sorted({0, *(i for i in bar_starts if 0 < i < n_cells), n_cells})
+    spans = []
+    for start, end in zip(bounds, bounds[1:]):
+        for first in range(start, end, cells_per_line):
+            spans.append((first, min(first + cells_per_line, end)))
+    return spans
+
+
+def _write_lines(times, labels, spans, repeat_chord_names):
+    """The chart text: a time tag, then the line's cells padded to one width."""
+    if repeat_chord_names:
+        labels = list(labels)
+        playing = None
+        starts = {first for first, _ in spans}
+        for i, label in enumerate(labels):
+            if label != "%":
+                playing = label
+            elif i in starts and playing is not None:
+                labels[i] = playing         # name the chord again at each line start
+    width = max(len(label) for label in labels)
+    out = []
+    for first, end in spans:
+        cells = "|".join(f"{label:^{width}s}" for label in labels[first:end])
+        out.append(f"[{format_time(times[first])}] {cells}\n")
+    return "".join(out)
 
 
 def format_time(seconds):
@@ -151,56 +229,9 @@ def format_time(seconds):
     return f"{minutes:02d}:{secs:05.2f}"
 
 
-def chords_to_beats(raw_chords, beat_length, cfg=None):
-    """Yield (time, label) for every beat: the chord, then "%" while it holds."""
-    for start, end, chord, _confidence in extract_chords(raw_chords, cfg):
-        beats_spanned = max(1, int((end - start) // beat_length))
-        yield start, chord
-        for i in range(1, beats_spanned):
-            yield start + i * beat_length, "%"
-
-def replace_filler(cells, beats_per_bar):
-    """Put the chord name again at the start of every bar, replacing %."""
-    chord_name = ""
-    for i in range(len(cells)):
-        if cells[i][1] != "%":
-            chord_name = cells[i][1]
-        if i % beats_per_bar == 0 and chord_name != "":
-            cells[i] = (cells[i][0], chord_name)
-
-    return cells
-
-
-def make_chord_cells(raw_chords, beats, beats_per_bar, cfg=None):
-    """call chord extract and place chords into cells"""
-    cfg = cfg or CONFIG
-    chords_content = ""
-    beat_length = get_median_difference_beats(beats)
-    if not beat_length > 0:
-        raise ChordGlyphError("couldn't work out the beat length")
-    cells = list(chords_to_beats(raw_chords, beat_length, cfg))
-    if not cells:
-        raise ChordGlyphError("no chords found (try a lower --confidence-threshold)")
-
-    cell_width = max(len(label) for _, label in cells)
-
-    if cfg.repeat_chord_names:
-        cells = replace_filler(cells, beats_per_bar)
-
-    for i in range(0, len(cells), beats_per_bar):
-        bar = cells[i:i + beats_per_bar]
-        bar_start_time = bar[0][0]
-
-        row = ""
-        for _, label in bar:
-            row += f"{label:^{cell_width}s}|"
-
-        row = row[:-1]
-        chords_content += f"[{format_time(bar_start_time)}] {row}\n"
-    return chords_content
-
 def get_time_sig(beats, downbeats):
-    """Calculates the overall beat. TODO: Make sliding window to deal with meter changes"""
+    """The song's usual number of beats in a bar, from the gaps between
+    downbeats (most common wins). Lines are this many cells long."""
     if len(downbeats) < 2:
         return np.array([], dtype=int), 4      # not enough bars to tell: assume 4/4
     db_idx = np.abs(beats[:, None] - downbeats[None, :]).argmin(axis=0)
@@ -210,7 +241,6 @@ def get_time_sig(beats, downbeats):
     if time_sig_numerator < 1:
         time_sig_numerator = 4
     return beats_per_bar, time_sig_numerator
-
 
 
 # file handling
