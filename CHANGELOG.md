@@ -19,6 +19,10 @@
   without `ø` (`--ascii` on the command line)
 - Charts are written with a UTF-8 byte-order mark, so the player always
   reads them as UTF-8
+- A song whose saved results are damaged is listened to again, instead of
+  failing every time with a Python error
+- With **Songs at once** above 1, a run now stops with a clear message if
+  the models can't load, instead of waiting forever
 - New [chord names](docs/chord-names.md) page listing every chord at each
   level, linked from the app
 
