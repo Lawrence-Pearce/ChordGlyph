@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The window says when a new version is out, with **What's new** and an
+  **Update** button. Nothing downloads until you press it, the check runs
+  at most once a day, and it can be turned off from the version number at
+  the top right
 - Updating is quicker and safer: running a newer installer over an existing
   copy only downloads what changed, keeps a GPU install on the GPU, and puts
   the previous version back if anything fails

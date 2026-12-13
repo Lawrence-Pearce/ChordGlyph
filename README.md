@@ -189,6 +189,7 @@ The [troubleshooting guide](docs/troubleshooting.md) covers the usual problems:
 | The player says *Incompatible version* | The plugin file doesn't match your Rockbox version. See [Download the chord player](#download-the-chord-player). |
 | A song shows no chords | It doesn't have a chart yet, or its `Chords` folder wasn't copied to the player. |
 | The chords are a little early or late | Change **Time Offset** in the chord player's menu. |
+| You want the newest version | Press **Update** when the window says a new version is out. See [Updating](docs/install.md#updating). |
 
 Still stuck? [Open an issue](https://github.com/Lawrence-Pearce/ChordGlyph/issues)
 and say what you tried. Issues are public, so leave out anything private.
