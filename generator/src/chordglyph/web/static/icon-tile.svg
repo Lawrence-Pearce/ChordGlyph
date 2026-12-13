@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- The app icon for Windows and macOS shortcuts: the favicon's mark on a
+       cream tile, so it shows on light and dark desktops alike (an .ico
+       can't follow the system theme like favicon.svg does).
+       After changing it, remake chordglyph.ico and chordglyph-512.png with
+       generator/dev/make_icons.py (icon-tile-small.svg is the 16 and 24 px
+       version). -->
+  <rect width="64" height="64" rx="12" fill="#f1ebd8"/>
+  <g transform="translate(8.87 14.46) scale(0.86)">
+  <g fill="#14b8a6" transform="translate(1.8 1.8)"><path transform="translate(26 0) scale(-1 1)" d="M18 2H24A2 2 0 0 1 26 4V8A2 2 0 0 1 24 10H18A10 10 0 0 0 8 20V20A10 10 0 0 0 18 30H24A2 2 0 0 1 26 32V36A2 2 0 0 1 24 38H18A18 18 0 0 1 0 20V20A18 18 0 0 1 18 2Z"/><path transform="translate(26 0) rotate(-2.5 13.0 20)" d="M18 2H24A2 2 0 0 1 26 4V8A2 2 0 0 1 24 10H18A10 10 0 0 0 8 20V20A10 10 0 0 0 18 30H18V26H17A2 2 0 0 1 15 24V20A2 2 0 0 1 17 18H24A2 2 0 0 1 26 20V36A2 2 0 0 1 24 38H18A18 18 0 0 1 0 20V20A18 18 0 0 1 18 2Z"/></g>
+  <g fill="#14161f"><path transform="translate(26 0) scale(-1 1)" d="M18 2H24A2 2 0 0 1 26 4V8A2 2 0 0 1 24 10H18A10 10 0 0 0 8 20V20A10 10 0 0 0 18 30H24A2 2 0 0 1 26 32V36A2 2 0 0 1 24 38H18A18 18 0 0 1 0 20V20A18 18 0 0 1 18 2Z"/><path transform="translate(26 0) rotate(-2.5 13.0 20)" d="M18 2H24A2 2 0 0 1 26 4V8A2 2 0 0 1 24 10H18A10 10 0 0 0 8 20V20A10 10 0 0 0 18 30H18V26H17A2 2 0 0 1 15 24V20A2 2 0 0 1 17 18H24A2 2 0 0 1 26 20V36A2 2 0 0 1 24 38H18A18 18 0 0 1 0 20V20A18 18 0 0 1 18 2Z"/></g>
+  </g>
+</svg>

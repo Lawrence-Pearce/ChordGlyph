@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The ChordGlyph shortcuts on Windows and macOS show the ChordGlyph icon,
+  instead of the plain icon for scripts. Existing installs get it with
+  their next update
+
 ## v0.2.0 (13 December 2026)
 
 Coming from v0.1.0? Update by hand this once: download this release and

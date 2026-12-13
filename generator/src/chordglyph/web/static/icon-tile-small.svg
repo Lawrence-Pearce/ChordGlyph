@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- icon-tile.svg for the 16 and 24 px icons: no turquoise second print
+       (it blurs into the ink at that size) and a bigger mark. -->
+  <rect width="64" height="64" rx="10" fill="#f1ebd8"/>
+  <g transform="translate(5.1 11.6) scale(1.0)">
+  <g fill="#14161f"><path transform="translate(26 0) scale(-1 1)" d="M18 2H24A2 2 0 0 1 26 4V8A2 2 0 0 1 24 10H18A10 10 0 0 0 8 20V20A10 10 0 0 0 18 30H24A2 2 0 0 1 26 32V36A2 2 0 0 1 24 38H18A18 18 0 0 1 0 20V20A18 18 0 0 1 18 2Z"/><path transform="translate(26 0) rotate(-2.5 13.0 20)" d="M18 2H24A2 2 0 0 1 26 4V8A2 2 0 0 1 24 10H18A10 10 0 0 0 8 20V20A10 10 0 0 0 18 30H18V26H17A2 2 0 0 1 15 24V20A2 2 0 0 1 17 18H24A2 2 0 0 1 26 20V36A2 2 0 0 1 24 38H18A18 18 0 0 1 0 20V20A18 18 0 0 1 18 2Z"/></g>
+  </g>
+</svg>

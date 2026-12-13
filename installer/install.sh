@@ -222,6 +222,16 @@ if [ "$(uname)" = Darwin ]; then
     printf '#!/bin/sh\nexec "%s/chordglyph"\n' "$DEST" > "$SHORTCUT"
     chmod +x "$SHORTCUT"
     cp "$SHORTCUT" "$HOME/Desktop/ChordGlyph.command" 2>/dev/null || true
+    # Give both the ChordGlyph icon instead of the plain script icon. Not
+    # essential: if macOS refuses, they keep the plain one.
+    osascript -l JavaScript -e '
+        ObjC.import("AppKit");
+        function run(argv) {
+            var icon = $.NSImage.alloc.initWithContentsOfFile(argv[0]);
+            for (var i = 1; i < argv.length; i++)
+                $.NSWorkspace.sharedWorkspace.setIconForFileOptions(icon, argv[i], 0);
+        }' "$DEST/app/src/chordglyph/web/static/chordglyph-512.png" \
+        "$SHORTCUT" "$HOME/Desktop/ChordGlyph.command" >/dev/null 2>&1 || true
     WHERE="ChordGlyph on your Desktop (also in your Applications folder in your home folder)"
 else
     APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"

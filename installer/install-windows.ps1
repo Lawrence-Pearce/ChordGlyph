@@ -235,6 +235,11 @@ set "CHORDGLYPH_HOME=$Dest"
 if errorlevel 1 pause
 "@
 
+# The shortcuts' icon, kept outside the app folder so an update never
+# leaves them without it (the launcher is a .bat, which has no icon of its own)
+$icon = Join-Path $Dest 'chordglyph.ico'
+Copy-Item -Force (Join-Path $App 'src\chordglyph\web\static\chordglyph.ico') $icon
+
 $shell = New-Object -ComObject WScript.Shell
 $links = @(
     (Join-Path ([Environment]::GetFolderPath('Desktop')) 'ChordGlyph.lnk'),
@@ -245,6 +250,7 @@ foreach ($path in $links) {
     $link.TargetPath = $launcher
     $link.WorkingDirectory = $Dest
     $link.Description = 'Chord charts for your Rockbox player'
+    $link.IconLocation = "$icon,0"
     $link.Save()
 }
 
