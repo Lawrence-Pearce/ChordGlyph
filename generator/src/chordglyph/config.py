@@ -223,6 +223,11 @@ def _validate(p: argparse.ArgumentParser, ns: argparse.Namespace) -> None:
         p.error("--output-ext must not be empty")
     ns.output_ext = ext if ext.startswith(".") else "." + ext
 
+    # --ascii only rewrites the shortest chord names, so say so instead of
+    # quietly doing nothing when a longer form was asked for.
+    if ns.ascii_only and ns.compact_level != 2:
+        print("--ascii only changes the shortest chord names (--compact-level 2)")
+
 
 def parse_args(argv: Sequence[str] | None = None) -> Config:
     """Parse the command line (or ``argv``) into a validated ``Config``."""

@@ -27,3 +27,15 @@ def test_rejects_bad_input(tmp_path, args):
 
 def test_output_ext_gets_a_dot(tmp_path):
     assert parse_args([str(tmp_path), "--output-ext", "txt"]).output_ext == ".txt"
+
+
+@pytest.mark.parametrize("level", [0, 1])
+def test_ascii_notes_that_it_needs_the_shortest_names(tmp_path, capsys, level):
+    parse_args([str(tmp_path), "--ascii", "--compact-level", str(level)])
+    assert "--ascii only changes the shortest chord names" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("args", [["--ascii"], ["--compact-level", "1"]])
+def test_no_ascii_note_without_the_pair(tmp_path, capsys, args):
+    parse_args([str(tmp_path), *args])
+    assert "--ascii only changes the shortest chord names" not in capsys.readouterr().out
