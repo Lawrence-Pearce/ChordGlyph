@@ -1,6 +1,5 @@
 import json
 import os
-import pickle
 import threading
 
 import numpy as np
@@ -48,18 +47,12 @@ def test_cache_round_trip(configure, tmp_path):
     assert pipeline.load_cache(path) == json.loads(json.dumps(make_data()))
 
 
-def test_legacy_pickle_cache_is_converted(configure, tmp_path):
+def test_old_pickle_caches_are_ignored(configure, tmp_path):
     configure()
-    old = make_data()
-    old["version"] = 1
     pkl = tmp_path / "Album" / ".chord" / "song.pkl"
     pkl.parent.mkdir(parents=True)
-    pkl.write_bytes(pickle.dumps(old))
-
-    data = pipeline.load_cache(str(pkl))
-    assert data["version"] == pipeline.CACHE_VERSION
-    assert (pkl.parent / "song.json").exists()
-    assert pipeline.find_cache_files(str(tmp_path)) == [str(pkl.parent / "song.json")]
+    pkl.write_bytes(b"not read")
+    assert pipeline.find_cache_files(str(tmp_path)) == []
 
 
 def test_reformat_writes_charts_and_reports_events(configure, tmp_path):
