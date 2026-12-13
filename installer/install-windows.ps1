@@ -57,6 +57,16 @@ function Invoke-Logged([string]$Exe, [string[]]$Arguments) {
     return $LASTEXITCODE
 }
 
+# Write a .bat file that works whatever letters the paths in it use (e.g. a
+# user folder with accented letters in its name). cmd reads batch files in
+# the console's old code page, which may not have those letters, so the file
+# switches the console to UTF-8 first and is saved as UTF-8 without a
+# byte-order mark (cmd would read a mark as part of the first command).
+function Write-Batch([string]$Path, [string]$Text) {
+    $body = "@echo off`r`nchcp 65001 >nul`r`n" + ($Text.Trim() -replace "`r?`n", "`r`n") + "`r`n"
+    [IO.File]::WriteAllText($Path, $body, (New-Object Text.UTF8Encoding $false))
+}
+
 if (-not (Test-Path (Join-Path $Here 'app'))) {
     Fail "the 'app' folder is missing. Right-click the download and choose 'Extract All' first."
 }
@@ -116,13 +126,12 @@ if ($code -ne 0) { Fail "the models didn't download (exit code $code)." }
 
 # 3. Launcher and shortcuts
 $launcher = Join-Path $Dest 'ChordGlyph.bat'
-@"
-@echo off
+Write-Batch $launcher @"
 title ChordGlyph
 cd /d "$app"
 "$uv" run --no-sync chordglyph
 if errorlevel 1 pause
-"@ | Set-Content -Encoding ASCII $launcher
+"@
 
 $shell = New-Object -ComObject WScript.Shell
 $links = @(
@@ -138,15 +147,14 @@ foreach ($path in $links) {
 }
 
 $uninstall = Join-Path $Dest 'Uninstall ChordGlyph.bat'
-@"
-@echo off
+Write-Batch $uninstall @"
 rem Removes ChordGlyph. Your music and the charts it made are left alone.
 del "$($links[0])" "$($links[1])" 2>nul
 cd /d "%TEMP%"
 rmdir /s /q "$Dest"
 echo ChordGlyph has been removed.
 pause
-"@ | Set-Content -Encoding ASCII $uninstall
+"@
 
 Say 'All done!'
 Write-Host 'Open ChordGlyph from your Desktop or the Start menu.'

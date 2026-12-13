@@ -6,6 +6,9 @@
   sus chords are `s2` and `s4` (`G#s4`, was `G#sus4`), and half-diminished
   is `ø` (`Bø`, was `Bm7b5`). Use **Update their look** to change charts
   you've already made.
+- Windows: the ChordGlyph shortcut and the uninstaller now work when your
+  user folder's name has letters outside English (such as `José`). Run the
+  installer again to fix an existing install.
 - New setting, **Write half-diminished as h, not ø**, for player fonts
   without `ø` (`--ascii` on the command line)
 - Charts are written with a UTF-8 byte-order mark, so the player always
