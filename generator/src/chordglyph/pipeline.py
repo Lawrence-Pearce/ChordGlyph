@@ -498,6 +498,28 @@ def _log_environment():
             f"device={CONFIG.device} dbn={CONFIG.dbn}")
 
 
+def _download_beat_checkpoint():
+    """Fetch a named beat_this checkpoint into torch's hub cache, where
+    beat_this looks for it. Done here rather than left to beat_this, which
+    prints a progress line for every 0.2% (hundreds of lines in the log)."""
+    name = CONFIG.beat_checkpoint
+    if os.path.exists(name) or name.startswith(("http://", "https://")):
+        _stderr(f"  using {name} (not a named checkpoint, beat_this loads it)")
+        return
+    import torch
+    from beat_this.inference import CHECKPOINT_URL
+
+    path = Path(torch.hub.get_dir()) / "checkpoints" / f"beat_this-{name}.ckpt"
+    if path.exists():
+        _stderr(f"  already downloaded: {path}")
+        return
+    url = f"{CHECKPOINT_URL}/{name}.ckpt"
+    _stderr(f"  from {url}\n  to {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    torch.hub.download_url_to_file(url, str(path), progress=False)
+    _stderr(f"  {path.stat().st_size / 1e6:.0f} MB")
+
+
 def download_models():
     """Load both models once (downloading the beat checkpoint if needed) and
     run them on a few seconds of tone, to prove the install works. Each step
@@ -512,8 +534,13 @@ def download_models():
     t = np.arange(sr * 3) / sr
     tone = (0.1 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
 
+    if CONFIG.verbosity >= 2:
+        _stderr("  TensorFlow, Keras, crema and librosa print deprecation warnings "
+                "while loading: they are expected and harmless.")
+
     steps = [
-        ("Loading the models (the beat model downloads the first time)", init_worker),
+        ("Downloading the beat model (first time only)", _download_beat_checkpoint),
+        ("Loading the models", init_worker),
         ("Testing the beat model", lambda: BEAT_MODEL(tone, sr)),
         ("Testing the chord model", lambda: CHORD_MODEL.predict(y=tone, sr=sr)),
     ]

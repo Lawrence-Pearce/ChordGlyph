@@ -29,24 +29,26 @@ if [ -z "${CHORDGLYPH_INSTALL_LOGGING:-}" ]; then
     { CHORDGLYPH_INSTALL_LOGGING=1 sh "$HERE/$(basename "$0")" "$@"; echo $? > "$STATUS"; } 2>&1 | tee "$LOG"
     CODE=$(cat "$STATUS" 2>/dev/null || echo 1)
     rm -f "$STATUS"
-    exit "$CODE"
-fi
-
-say() { printf '\n==> [%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
-fail() {
-    printf '\nSorry, the install stopped: %s\n' "$*"
-    printf 'A log of everything above is in: %s\n' "$LOG"
-    # PRERELEASE: remove this note at release
-    cat <<NOTE
+    # Here rather than in fail(), so a step that stops the install without
+    # calling fail() (set -e) still points at the log
+    if [ "$CODE" -ne 0 ]; then
+        printf '\nA log of everything above is in: %s\n' "$LOG"
+        # PRERELEASE: remove this note at release
+        cat <<NOTE
 
 ChordGlyph is still pre-release, so some computers aren't tested yet. Please
 open an issue at $ISSUES_URL
 and attach install.log (it shows your system version and folder names, but
 nothing else about you or your music).
 NOTE
-    # END PRERELEASE
-    exit 1
-}
+        # END PRERELEASE
+    fi
+    exit "$CODE"
+fi
+
+say() { printf '\n==> [%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
+# The wrapper above prints where the log is and how to report the problem
+fail() { printf '\nSorry, the install stopped: %s\n' "$*"; exit 1; }
 
 [ -d "$HERE/app" ] || fail "the 'app' folder is missing. Unzip the whole download first."
 
@@ -99,7 +101,7 @@ cd "$DEST/app"
 
 say "Downloading the models"
 # Show the libraries' own output and a trace on a native crash: the log needs them
-PYTHONFAULTHANDLER=1 PYTHONUNBUFFERED=1 \
+PYTHONFAULTHANDLER=1 PYTHONUNBUFFERED=1 TF_CPP_MIN_LOG_LEVEL=1 \
     "$UV" run --no-sync chordglyph-cli --download-models --verbosity 2 \
     || fail "the models didn't download (exit code $?)."
 

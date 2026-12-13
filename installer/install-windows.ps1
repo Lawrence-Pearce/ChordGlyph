@@ -22,7 +22,8 @@ try { Start-Transcript -Path $Log -Force | Out-Null } catch { $Log = $null }
 function Say($text) { Write-Host "`n==> [$(Get-Date -Format 'HH:mm:ss')] $text" -ForegroundColor Cyan }
 function Fail($text) {
     Write-Host "`nSorry, the install stopped: $text" -ForegroundColor Red
-    if ($Log) { Write-Host "A log of everything above is in: $Log" }
+    if ($Log) { Write-Host "A log of everything above is in: $Log" -ForegroundColor Yellow }
+    else { Write-Host "(No install log: Windows wouldn't let the installer write one.)" }
     # PRERELEASE: remove this note at release
     Write-Host @"
 
@@ -45,7 +46,13 @@ function Invoke-Logged([string]$Exe, [string[]]$Arguments) {
     # PowerShell 5 turns a program's stderr lines into errors once they are
     # redirected: with 'Stop' the first warning would end the install
     $ErrorActionPreference = 'Continue'
-    try { & $Exe @Arguments 2>&1 | ForEach-Object { Write-Host "$_" } }
+    # A blank stderr line would otherwise show as 'System.Management.Automation.RemoteException'
+    try {
+        & $Exe @Arguments 2>&1 | ForEach-Object {
+            if ($_ -is [System.Management.Automation.ErrorRecord]) { Write-Host $_.Exception.Message }
+            else { Write-Host "$_" }
+        }
+    }
     finally { $ErrorActionPreference = $previous }
     return $LASTEXITCODE
 }
@@ -103,6 +110,7 @@ Say 'Downloading the models'
 $env:PYTHONFAULTHANDLER = '1'
 $env:PYTHONUNBUFFERED = '1'
 $env:PYTHONUTF8 = '1'
+$env:TF_CPP_MIN_LOG_LEVEL = '1'   # TensorFlow: warnings and errors, not CPU-feature notes
 $code = Invoke-Logged $uv @('run', '--no-sync', 'chordglyph-cli', '--download-models', '--verbosity', '2')
 if ($code -ne 0) { Fail "the models didn't download (exit code $code)." }
 
