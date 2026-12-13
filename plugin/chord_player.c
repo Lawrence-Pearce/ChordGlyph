@@ -42,7 +42,6 @@ typedef unsigned short ucschar_t;
 #endif
 
 #define MAX_LINE_LEN    256
-#define CHORD_BUFFER_SIZE 0x3000 /* 12 kiB */
 /* define this to show debug info in menu */
 /* #define CHORD_DEBUG */
 
@@ -123,8 +122,8 @@ static struct chord_info {
     bool found_chord;
     bool loaded_chord;
     bool changed_chord;
-    bool too_many_lines; /* true if n_chord_line >= max_chord_lines after calc pos TODO: This isnt a thing?*/
-    bool wipe; /* false if chords is unsynched TODO: Is this needed? Chords always synced*/
+    bool too_many_lines; /* line breaks didn't fit in the buffer: worked out as drawn */
+    bool wipe; /* prefs.wipe, copied when the display state is redrawn */
 } current;
 static char temp_buf[MAX(MAX_LINE_LEN,MAX_PATH)];
 static int uifont = -1;

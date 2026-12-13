@@ -41,8 +41,6 @@ BEAT_MODEL: Audio2Beats | None = None
 CONFIG: Config | None = None
 MODEL_KEY = None    # settings the loaded models were built with
 
-QUALITY = {} # harte notation quality converter mapping
-
 CACHE_VERSION = 2   # bump if the layout of the cached dict changes
 CACHE_EXT = ".json"
 LEGACY_CACHE_EXT = ".pkl"   # version 1 caches, read once and converted
@@ -540,9 +538,8 @@ def quality_map(compact_level, ascii_only=False):
 
 
 def misc_init(cfg: Config):
-    global QUALITY, CONFIG
+    global CONFIG
     CONFIG = cfg
-    QUALITY = quality_map(cfg.compact_level, cfg.ascii_only)
 
 
 def _torch_threads():
