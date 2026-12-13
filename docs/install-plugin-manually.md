@@ -47,6 +47,9 @@ If your version looks like `cebef3174f-261212`, you run a Rockbox *daily
 build*. The plugin has to be built for that exact build:
 
 - If the release has `chord_player-<target>-rockbox-<first part of your version>.rock`, use it.
+  Each release builds the daily build that was current when it came out,
+  so an [earlier release](https://github.com/Lawrence-Pearce/ChordGlyph/releases)
+  may have yours. The app looks through recent releases for you.
 - Otherwise, the release also has **`rockbox-<target>-chordglyph-<version>.zip`**:
   a complete Rockbox with the chord player built in. Install it like any
   Rockbox update: unzip it onto the root of the player's drive, letting it

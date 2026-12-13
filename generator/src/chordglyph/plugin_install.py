@@ -5,7 +5,13 @@ right file depends on the player's version (from rockbox-info.txt):
 
 - a release such as "4.0" uses chord_player-<target>-rockbox-4.0.rock
 - a daily build "<sha>-<date>" uses chord_player-<target>-rockbox-<sha>.rock,
-  which only exists if it's the daily commit ChordGlyph was built against
+  which only exists if it's the daily commit ChordGlyph was built against.
+  Each release builds one daily commit (bumped monthly), so recent releases
+  are searched too before offering a whole Rockbox build instead.
+
+The plugin builds reproducibly: an unchanged chord_player.c gives the same
+file in every release, so comparing checksums tells whether the plugin on
+a player is the latest one.
 
 Release asset names come from plugin/build.sh and .github/workflows/release.yml.
 """
@@ -25,6 +31,7 @@ from .devices import Device, device_at
 GITHUB_REPO = "Lawrence-Pearce/ChordGlyph"
 RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases/latest"
 API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+RECENT_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=10"
 PLUGIN_NAME = "chord_player.rock"
 
 
@@ -64,6 +71,58 @@ def latest_release():
     return json.loads(_get(API_URL, "application/vnd.github+json"))
 
 
+def recent_releases():
+    """The last few published releases, newest first."""
+    releases = json.loads(_get(RECENT_URL, "application/vnd.github+json"))
+    return [r for r in releases if not r.get("draft") and not r.get("prerelease")]
+
+
+def plugin_path(mount) -> Path:
+    return Path(mount) / ".rockbox" / "rocks" / "apps" / PLUGIN_NAME
+
+
+def find_plugin(device: Device):
+    """(release, rock_asset, zip_asset) for this player. The plugin comes
+    from the latest release, or failing that the newest recent release that
+    has one for this player's Rockbox version; the Rockbox zip always comes
+    from the latest release. rock_asset and zip_asset may be None."""
+    release = latest_release()
+    rock, zip_asset = choose_asset(release, device)
+    if rock is None and version_label(device.version):
+        for older in recent_releases():
+            if older.get("tag_name") == release.get("tag_name"):
+                continue
+            older_rock, _ = choose_asset(older, device)
+            if older_rock is not None:
+                return older, older_rock, zip_asset
+    return release, rock, zip_asset
+
+
+def plugin_status(mount, check=True) -> dict:
+    """Whether the chord player is on this player, and (if `check`, which
+    asks GitHub) whether it's the latest one for its Rockbox version.
+
+    state: "missing", "current", "outdated", or "installed" when it couldn't
+    be compared (not checked, offline, or no build for this version).
+    """
+    try:
+        have = hashlib.sha256(plugin_path(mount).read_bytes()).hexdigest()
+    except OSError:
+        return {"state": "missing"}
+    device = device_at(mount)
+    if not check or device is None:
+        return {"state": "installed"}
+    try:
+        release, rock, _ = find_plugin(device)
+        want = expected_sha256(release, rock["name"]) if rock else None
+    except (OSError, ValueError):
+        return {"state": "installed"}
+    if want is None:
+        return {"state": "installed"}
+    return {"state": "current" if have == want else "outdated",
+            "release": release.get("tag_name", "")}
+
+
 def choose_asset(release, device: Device):
     """Return (rock_asset, zip_asset); either may be None."""
     assets = {a["name"]: a for a in release.get("assets", [])}
@@ -92,12 +151,11 @@ def install(mount) -> dict:
         raise InstallError("That drive doesn't have Rockbox on it.")
 
     try:
-        release = latest_release()
-    except OSError as e:
+        release, rock, zip_asset = find_plugin(device)
+    except (OSError, ValueError) as e:
         raise InstallError(f"Couldn't reach GitHub to download the plugin ({e}). "
                            "Check your internet connection.", RELEASES_URL) from e
 
-    rock, zip_asset = choose_asset(release, device)
     if rock is None:
         if zip_asset is not None:
             raise InstallError(
@@ -121,10 +179,10 @@ def install(mount) -> dict:
     if digest and hashlib.sha256(data).hexdigest() != digest:
         raise InstallError("The download was damaged (checksum mismatch). Try again.")
 
-    dest_dir = Path(mount) / ".rockbox" / "rocks" / "apps"
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    tmp = dest_dir / (PLUGIN_NAME + ".part")
+    dest = plugin_path(mount)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(PLUGIN_NAME + ".part")
     tmp.write_bytes(data)
-    os.replace(tmp, dest_dir / PLUGIN_NAME)
+    os.replace(tmp, dest)
     return {"device": device.to_dict(), "file": rock["name"],
             "release": release.get("tag_name", "")}
