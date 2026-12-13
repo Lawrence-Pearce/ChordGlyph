@@ -79,6 +79,23 @@ where it stopped.
 Along the bottom: with your player plugged in, press **Install the chord
 player** next to it. You only need to do this once per player.
 
+When the chord player is already on it, the strip says whether it's the
+latest one:
+
+- **Chord player up to date**: nothing to do.
+- **A newer chord player is out**: press **Update the chord player**. This
+  only happens when a ChordGlyph release changes the chord player itself,
+  which is less often than the app changes.
+- **Chord player installed**: it couldn't be compared, because you're
+  offline or update checks are turned off (see [Updating](install.md#updating)).
+
+Comparing asks GitHub for the latest release. With no chord player on the
+player, nothing is asked until you press the button.
+
+You don't need to reinstall the chord player for a new daily build of
+Rockbox you aren't using: it only has to match the Rockbox on your player.
+If you install a different Rockbox build, install the chord player again.
+
 ### Where the charts go
 
 Next to each song, in a folder called `Chords`:

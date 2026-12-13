@@ -246,14 +246,41 @@ function versionText(version) {
   return /^\d+(\.\d+)+$/.test(version) ? "Rockbox " + version : "Rockbox daily build " + version;
 }
 
-function playerRow(device, button) {
+function playerRow(device, button, status) {
   return el("div", { class: "player" },
     el("span", { class: "player-bar", "aria-hidden": "true" }),
     el("span", { class: "player-text" },
       el("span", { class: "player-name" }, device.name),
       el("span", {}, versionText(device.version) + " · ",
-        el("span", { class: "typed" }, device.mount))),
+        el("span", { class: "typed" }, device.mount)),
+      status || ""),
     button);
+}
+
+// What's on the player now. Comparing with the latest release asks GitHub,
+// so it follows the "Check for updates" setting.
+const PLUGIN_STATES = {
+  missing: ["", "Install the chord player"],
+  installed: ["Chord player installed", "Reinstall"],
+  current: ["Chord player up to date", "Reinstall"],
+  outdated: ["A newer chord player is out", "Update the chord player"],
+};
+
+async function showPluginStatus(device, status, button) {
+  let state = "missing";
+  try {
+    const check = readStore("check-updates") === false ? "0" : "1";
+    ({ state } = await api("/api/plugin-status?mount=" + encodeURIComponent(device.mount) +
+                          "&check=" + check));
+  } catch (err) {
+    return;   // unplugged meanwhile: the next "Look again" tidies up
+  }
+  const [text, label] = PLUGIN_STATES[state] || PLUGIN_STATES.installed;
+  status.textContent = text;
+  status.hidden = !text;
+  status.classList.toggle("is-new", state === "outdated");
+  if (!button.disabled) button.textContent = label;
+  button.dataset.label = label;
 }
 
 let knownDevices = [];
@@ -286,10 +313,13 @@ function renderPlayers(devices) {
       onclick: () => setFolder(device.mount),
     }, "Use the music on it")));
 
-    plugin.append(playerRow(device, el("button", {
+    const status = el("span", { class: "player-status", hidden: "" });
+    const button = el("button", {
       class: "button button-light", type: "button",
       onclick: (event) => installPlugin(device, event.currentTarget),
-    }, "Install the chord player")));
+    }, "Install the chord player");
+    plugin.append(playerRow(device, button, status));
+    showPluginStatus(device, status, button);
   }
 }
 
@@ -322,7 +352,7 @@ async function installPlugin(device, button) {
       result.append(" ", el("a", { href: err.link, target: "_blank", rel: "noopener" },
         "Open the download page"));
     }
-    button.textContent = "Install the chord player";
+    button.textContent = button.dataset.label || "Install the chord player";
     button.disabled = false;
   }
   result.hidden = false;

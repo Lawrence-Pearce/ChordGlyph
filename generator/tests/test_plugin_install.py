@@ -128,3 +128,97 @@ def test_download_failure_is_not_a_player_problem(tmp_path, monkeypatch, fail):
 def test_install_on_a_drive_without_rockbox(tmp_path):
     with pytest.raises(plugin_install.InstallError, match="doesn't have Rockbox"):
         plugin_install.install(str(tmp_path))
+
+
+# ---------- what's on the player, and daily builds from older releases ----------
+
+def _put_plugin(mount, data):
+    path = plugin_install.plugin_path(mount)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+def _sums(**files):
+    return "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
+                   for name, data in files.items()).encode()
+
+
+def _fake_releases(monkeypatch, *releases):
+    """releases: (tag, {name: bytes}) pairs, newest first. Each tag's files
+    are served from its own URLs."""
+    served, listed = {}, []
+    for tag, files in releases:
+        assets = []
+        for name, data in files.items():
+            url = f"https://example.invalid/{tag}/{name}"
+            served[url] = data
+            assets.append({"name": name, "browser_download_url": url})
+        listed.append({"tag_name": tag, "assets": assets})
+    monkeypatch.setattr(plugin_install, "latest_release", lambda: listed[0])
+    monkeypatch.setattr(plugin_install, "recent_releases", lambda: listed)
+    monkeypatch.setattr(plugin_install, "_get", lambda url, accept=None: served[url])
+
+
+ROCK = "chord_player-ipod4g-rockbox-4.0.rock"
+
+
+def test_status_without_a_plugin_doesnt_ask_github(tmp_path, monkeypatch):
+    def no_network(*args, **kwargs):
+        raise AssertionError("asked GitHub")
+    monkeypatch.setattr(plugin_install, "_get", no_network)
+    assert plugin_install.plugin_status(make_player(tmp_path))["state"] == "missing"
+
+
+def test_status_up_to_date(tmp_path, monkeypatch):
+    _fake_releases(monkeypatch, ("v0.2.0", {ROCK: b"new", "SHA256SUMS": _sums(**{ROCK: b"new"})}))
+    mount = make_player(tmp_path)
+    _put_plugin(mount, b"new")
+    assert plugin_install.plugin_status(mount) == {"state": "current", "release": "v0.2.0"}
+
+
+def test_status_outdated(tmp_path, monkeypatch):
+    _fake_releases(monkeypatch, ("v0.2.0", {ROCK: b"new", "SHA256SUMS": _sums(**{ROCK: b"new"})}))
+    mount = make_player(tmp_path)
+    _put_plugin(mount, b"old")
+    assert plugin_install.plugin_status(mount)["state"] == "outdated"
+
+
+def test_status_when_not_checking_or_offline(tmp_path, monkeypatch):
+    mount = make_player(tmp_path)
+    _put_plugin(mount, b"old")
+    assert plugin_install.plugin_status(mount, check=False) == {"state": "installed"}
+
+    def offline():
+        raise urllib.error.URLError("no network")
+    monkeypatch.setattr(plugin_install, "latest_release", offline)
+    assert plugin_install.plugin_status(mount) == {"state": "installed"}
+
+
+def test_a_daily_build_finds_its_plugin_in_an_older_release(tmp_path, monkeypatch):
+    old_sha, new_sha = "1111111111", "2222222222"
+    old_rock = f"chord_player-ipod4g-rockbox-{old_sha}.rock"
+    _fake_releases(
+        monkeypatch,
+        ("v0.3.0", {f"chord_player-ipod4g-rockbox-{new_sha}.rock": b"new daily",
+                    f"rockbox-ipod4g-chordglyph-{new_sha}.zip": b"zip", "SHA256SUMS": b""}),
+        ("v0.2.0", {old_rock: b"old daily", "SHA256SUMS": _sums(**{old_rock: b"old daily"})}),
+    )
+    mount = make_player(tmp_path, version=f"{old_sha}-260101")
+    result = plugin_install.install(str(mount))
+    assert (result["file"], result["release"]) == (old_rock, "v0.2.0")
+    assert plugin_install.plugin_path(mount).read_bytes() == b"old daily"
+    assert plugin_install.plugin_status(mount)["state"] == "current"
+
+
+def test_a_daily_build_with_no_plugin_anywhere_is_offered_the_zip(tmp_path, monkeypatch):
+    new_sha = "2222222222"
+    _fake_releases(
+        monkeypatch,
+        ("v0.3.0", {f"chord_player-ipod4g-rockbox-{new_sha}.rock": b"new daily",
+                    f"rockbox-ipod4g-chordglyph-{new_sha}.zip": b"zip"}),
+        ("v0.2.0", {"chord_player-ipod4g-rockbox-3333333333.rock": b"other"}),
+    )
+    mount = make_player(tmp_path, version="0123456789-260101")
+    with pytest.raises(plugin_install.InstallError, match="no ready-made plugin") as caught:
+        plugin_install.install(str(mount))
+    assert caught.value.link.endswith(f"rockbox-ipod4g-chordglyph-{new_sha}.zip")

@@ -520,6 +520,14 @@ a:hover {
   font-size: 17px;
   font-weight: 700;
 }
+.player-status {
+  font-size: 14px;
+  opacity: 0.85;
+}
+.player-status.is-new {
+  font-weight: 700;
+  opacity: 1;
+}
 
 .row-buttons {
   display: flex;

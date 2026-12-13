@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlparse
 from .. import __version__, pipeline, updates
 from ..config import Config
 from ..devices import find_devices
-from ..plugin_install import InstallError, install
+from ..plugin_install import InstallError, install, plugin_status
 
 STATIC = Path(__file__).with_name("static")
 CONTENT_TYPES = {
@@ -250,6 +250,12 @@ class Handler(BaseHTTPRequestHandler):
             })
         if url.path == "/api/devices":
             return self._json([d.to_dict() for d in find_devices()])
+        if url.path == "/api/plugin-status":
+            mount = query.get("mount", [""])[0]
+            if mount not in {d.mount for d in find_devices()}:
+                return self._json({"error": "That player isn't plugged in any more."},
+                                  HTTPStatus.BAD_REQUEST)
+            return self._json(plugin_status(mount, check=query.get("check") == ["1"]))
         if url.path == "/api/events":
             return self._events()
         if url.path == "/api/preview":

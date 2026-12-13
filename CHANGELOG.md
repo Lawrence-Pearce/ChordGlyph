@@ -34,6 +34,11 @@
   level, linked from the app
 - **Install the chord player** says when the download failed, instead of
   reporting it as a problem writing to the player
+- The player strip says whether the chord player on your player is up to
+  date, and offers **Update the chord player** when a newer one is out
+- On a Rockbox daily build, **Install the chord player** also looks in
+  earlier releases for a plugin made for your exact build, before offering
+  a whole Rockbox build instead
 
 ## v0.1.0 (12 December 2026)
 
