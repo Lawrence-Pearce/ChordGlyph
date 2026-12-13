@@ -7,20 +7,31 @@
 
 # ChordGlyph
 
-**Chord charts that scroll along with your music, on an iPod from 2004.**
+**Automatic chord charts for your music library, scrolling in time on an
+iPod or Sansa running Rockbox.**
 
-ChordGlyph works out the chords to every song in your music library, then
-shows them in time with the song on an old iPod or Sansa running
-[Rockbox](https://www.rockbox.org). Play along on guitar or piano with no
-phone, no chord website and no subscription: just the player you already
-have.
+<p align="center">
+  <a href="https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest"><img alt="Download the latest version" src="https://img.shields.io/github/v/release/Lawrence-Pearce/ChordGlyph?style=for-the-badge&label=Download&color=1c3fcb"></a>
+  <a href="#get-started"><img alt="How to install" src="https://img.shields.io/badge/How%20to-install-1e8fe1?style=for-the-badge"></a>
+  <a href="docs/troubleshooting.md"><img alt="Get help" src="https://img.shields.io/badge/Get-help-14b8a6?style=for-the-badge"></a>
+  <a href="https://lawrencepearce.au/projects/chordglyph/"><img alt="Read the story behind it" src="https://img.shields.io/badge/Read-the%20story-1c3fcb?style=for-the-badge"></a>
+</p>
+<p align="center">
+  <img alt="Runs on Windows, macOS and Linux" src="https://img.shields.io/badge/app-Windows%20%7C%20macOS%20%7C%20Linux-1e8fe1">
+  <img alt="Works with Rockbox 4.0" src="https://img.shields.io/badge/Rockbox-4.0-1e8fe1">
+  <a href="https://github.com/Lawrence-Pearce/ChordGlyph/actions/workflows/generator.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/Lawrence-Pearce/ChordGlyph/generator.yml?branch=main&label=tests"></a>
+  <a href="LICENSE"><img alt="Licence: GPL-2.0-or-later" src="https://img.shields.io/badge/licence-GPL--2.0--or--later-1c3fcb"></a>
+</p>
 
-The story of why it exists and how it works is on my site:
-[teaching a 2004 iPod to read chords](https://lawrencepearce.au/projects/chordglyph/).
+ChordGlyph is a free, open-source app that listens to the songs in your
+music library, recognises their chords and beats, and writes a chord chart
+for each one. A small plugin for [Rockbox](https://www.rockbox.org), the
+open-source firmware for old MP3 players, then shows the chart on your
+iPod or SanDisk Sansa and scrolls it in time with the song, so you can
+play along on guitar, piano or ukulele. It's free, needs no account, and
+does all its listening on your own computer.
 
 https://github.com/user-attachments/assets/f5476604-afe6-4e0a-a21d-766b880d12b5
-
-
 
 <p align="center"><sub>
 <i>whatdoyousee</i> by prodBigMike! and GlitchCat, on a simulated iPod 4th gen.
@@ -35,6 +46,7 @@ Music provided by NoCopyrightSounds.
 - [Get started](#get-started)
 - [Download the chord player](#download-the-chord-player)
 - [Help](#help)
+- [For developers](#for-developers)
 - [More documentation](#more-documentation)
 - [Credits](#credits)
 - [Licence](#licence)
@@ -82,6 +94,18 @@ Full details: [system requirements](docs/requirements.md).
 3. Wait while it downloads everything it needs (about 1.3 GB, so 5 to 20
    minutes). Then open **ChordGlyph** from your Desktop, Start menu or
    applications menu.
+
+<details>
+<summary>New to GitHub? Where the download is</summary>
+
+You don't need a GitHub account. Open the
+[latest release](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest)
+and scroll down to **Assets**. Click the file whose name starts with
+`ChordGlyph-v` and ends in `.zip`. The two files called *Source code* are
+for developers, and the `.rock` and `rockbox-…zip` files are for installing
+the chord player by hand.
+
+</details>
 
 Windows and macOS warn about apps downloaded from the internet.
 [Here's what to click](docs/install.md#security-warnings).
@@ -160,14 +184,35 @@ which to use.
 
 The [troubleshooting guide](docs/troubleshooting.md) covers the usual problems:
 
-- **The player says *Incompatible version*:** the plugin file doesn't match
-  your Rockbox version. See [Download the chord player](#download-the-chord-player).
-- **A song shows no chords:** it doesn't have a chart yet, or its `Chords`
-  folder wasn't copied to the player.
-- **The chords are a little early or late:** change **Time Offset** in the
-  chord player's menu.
+| Problem | Fix |
+|---|---|
+| The player says *Incompatible version* | The plugin file doesn't match your Rockbox version. See [Download the chord player](#download-the-chord-player). |
+| A song shows no chords | It doesn't have a chart yet, or its `Chords` folder wasn't copied to the player. |
+| The chords are a little early or late | Change **Time Offset** in the chord player's menu. |
 
-Still stuck? [Open an issue](https://github.com/Lawrence-Pearce/ChordGlyph/issues).
+Still stuck? [Open an issue](https://github.com/Lawrence-Pearce/ChordGlyph/issues)
+and say what you tried. Issues are public, so leave out anything private.
+
+## For developers
+
+The app is a Python package in [`generator/`](generator/), and the chord
+player is a C plugin for Rockbox in [`plugin/`](plugin/). The app needs
+[uv](https://docs.astral.sh/uv/), which fetches Python 3.11 for you:
+
+```sh
+cd generator
+uv sync --extra cpu            # or --extra gpu for CUDA on Linux and Windows
+uv run chordglyph              # the window
+uv run chordglyph-cli ~/Music  # the command line
+uv run pytest                  # tests, which need only numpy, not the models
+```
+
+[Building from source](docs/building.md) covers the repository layout,
+each module, and building the plugin with the Rockbox toolchain.
+
+To contribute, comment on an issue with your plan to fix it and wait until
+it's assigned to you before opening a pull request. Ideas without an issue
+start as a new issue. [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
 
 ## More documentation
 
@@ -175,6 +220,8 @@ Still stuck? [Open an issue](https://github.com/Lawrence-Pearce/ChordGlyph/issue
 - [Chord names](docs/chord-names.md): every chord at each level of detail
 - [The `.chord` format](docs/chord-format.md), to write or fix charts by hand
 - [Example chart](examples/whatdoyousee/) for the song in the demo
+- [Install guide](docs/install.md), [system requirements](docs/requirements.md)
+  and [installing the chord player by hand](docs/install-plugin-manually.md)
 - [Building from source](docs/building.md) and [contributing](CONTRIBUTING.md)
 - [The write-up](https://lawrencepearce.au/projects/chordglyph/): why this
   exists and how it was made
