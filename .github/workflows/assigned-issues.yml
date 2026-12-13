@@ -1,0 +1,76 @@
+name: Assigned issues only
+
+# Closes pull requests that don't fix an issue assigned to their author,
+# with a polite note pointing to CONTRIBUTING.md. Bot accounts have been
+# opening pull requests within minutes of an issue going up.
+#
+# The project's owner and collaborators are never checked. To let a closed
+# pull request in later, assign its issue to the author and reopen it: this
+# runs again on reopening and lets it through.
+#
+# pull_request_target runs this file as it is on main, with permission to
+# comment and close, and never checks out or runs the pull request's code.
+
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: write
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const author = pr.user.login;
+            const trusted = ["OWNER", "MEMBER", "COLLABORATOR"];
+            if (trusted.includes(pr.author_association) || pr.user.type === "Bot") {
+              core.info(`${author} is ${pr.author_association} (${pr.user.type}): not checked`);
+              return;
+            }
+
+            // Issues this pull request closes: "Fixes #12" in the description,
+            // or linked by hand in the sidebar
+            const { repository } = await github.graphql(`
+              query($owner: String!, $repo: String!, $number: Int!) {
+                repository(owner: $owner, name: $repo) {
+                  pullRequest(number: $number) {
+                    closingIssuesReferences(first: 10) {
+                      nodes { number assignees(first: 20) { nodes { login } } }
+                    }
+                  }
+                }
+              }`, { owner: context.repo.owner, repo: context.repo.repo, number: pr.number });
+            const issues = repository.pullRequest.closingIssuesReferences.nodes;
+            const assigned = issues.some(issue =>
+              issue.assignees.nodes.some(a => a.login.toLowerCase() === author.toLowerCase()));
+            if (assigned) {
+              core.info(`${author} is assigned to a linked issue: let through`);
+              return;
+            }
+
+            const contributing =
+              `https://github.com/${context.repo.owner}/${context.repo.repo}/blob/main/CONTRIBUTING.md`;
+            const body = [
+              `Thanks for opening this, @${author}.`,
+              "",
+              "This project has had a run of pull requests from bot accounts, opened " +
+              "within minutes of an issue going up, so pull requests are only accepted " +
+              "for an issue that's assigned to their author. This one has been closed " +
+              "automatically, as it isn't linked to an issue assigned to you.",
+              "",
+              "If you'd like to work on it, comment on the issue with your plan to fix " +
+              "it. Once it's assigned to you, link it in the description (`Fixes #123`) " +
+              `and open a new pull request. More in [CONTRIBUTING.md](${contributing}).`,
+            ].join("\n");
+
+            await github.rest.issues.createComment({
+              ...context.repo, issue_number: pr.number, body });
+            await github.rest.pulls.update({
+              ...context.repo, pull_number: pr.number, state: "closed" });
+            core.info(`closed #${pr.number} by ${author}: no assigned issue linked`);

@@ -86,6 +86,12 @@ Full details: [system requirements](docs/requirements.md).
 Windows and macOS warn about apps downloaded from the internet.
 [Here's what to click](docs/install.md#security-warnings).
 
+**Only download ChordGlyph from
+[this project's releases](https://github.com/Lawrence-Pearce/ChordGlyph/releases).**
+Copies of it elsewhere on GitHub or other sites, even ones that look the
+same, may have been changed. Every release has a `SHA256SUMS` file listing
+the checksum of each download.
+
 ### 2. Make the charts
 
 1. Open ChordGlyph. It opens in your web browser, but runs entirely on your
