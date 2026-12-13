@@ -13,6 +13,11 @@ Bug reports, chart-quality examples and fixes are all welcome.
   number of bot accounts have been opening pull requests here within
   minutes of an issue going up. *Good first issue* tickets are kept for
   people getting started with open source.
+- **To add something that doesn't have an issue yet,** open a new issue
+  first. Describe the feature or fix and your plan for it, and say you'd
+  like to work on it. Only the maintainer can assign issues on GitHub, so
+  wait until it's assigned to you, then open a pull request that links it
+  (`Fixes #123`).
 - **Code:** see [docs/building.md](docs/building.md) for setup. Keep pull
   requests focused, run `uv run pytest` and `uvx ruff check src tests` in
   `generator/`, and build the plugin for at least one target if you touch it.
