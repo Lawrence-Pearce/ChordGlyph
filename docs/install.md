@@ -1,5 +1,12 @@
 # Installing the ChordGlyph app
 
+<!-- PRERELEASE: remove this note at release -->
+> **ChordGlyph is still pre-release.** It hasn't been tested on many
+> computers yet, so the installer may fail on yours. If it does, please
+> [open an issue](https://github.com/Lawrence-Pearce/ChordGlyph/issues) and
+> attach `install.log` ([where to find it](troubleshooting.md#the-install-log)).
+<!-- END PRERELEASE -->
+
 1. Go to the [latest release](https://github.com/Lawrence-Pearce/ChordGlyph/releases/latest)
    and download **`ChordGlyph-vX.Y.Z.zip`** (under *Assets*).
 2. Unzip it. On Windows, right-click it and choose **Extract All**. Don't run

@@ -145,6 +145,13 @@ which to use.
 
 ## Help
 
+<!-- PRERELEASE: remove this note at release -->
+> **ChordGlyph is still pre-release.** It hasn't been tested on many
+> computers yet, so the installer may fail on yours. If it does, please
+> [open an issue](https://github.com/Lawrence-Pearce/ChordGlyph/issues) and
+> attach `install.log` ([where to find it](docs/troubleshooting.md#the-install-log)).
+<!-- END PRERELEASE -->
+
 The [troubleshooting guide](docs/troubleshooting.md) covers the usual problems:
 
 - **The player says *Incompatible version*:** the plugin file doesn't match
