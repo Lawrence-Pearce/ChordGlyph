@@ -12,6 +12,8 @@
   reads them as UTF-8
 - New [chord names](docs/chord-names.md) page listing every chord at each
   level, linked from the app
+- **Install the chord player** says when the download failed, instead of
+  reporting it as a problem writing to the player
 
 ## v0.1.0 (12 December 2026)
 
