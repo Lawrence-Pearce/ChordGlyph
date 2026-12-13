@@ -1,7 +1,7 @@
 """The app's settings checks (build_config), which turn what the page
 sends into a run's Config. No server is started."""
 
-import os
+from pathlib import Path
 
 import pytest
 
@@ -30,7 +30,8 @@ def test_home_folder_is_expanded(tmp_path, monkeypatch):
     monkeypatch.setenv("USERPROFILE", str(tmp_path))    # Windows
     (tmp_path / "Music").mkdir()
     cfg = server.build_config({"folder": "~/Music"})
-    assert cfg.input_dir == os.path.join(str(tmp_path), "Music")
+    # compared as paths: on Windows the typed "/" stays, which Windows accepts
+    assert Path(cfg.input_dir) == tmp_path / "Music"
 
 
 def test_settings_are_passed_on(tmp_path):
