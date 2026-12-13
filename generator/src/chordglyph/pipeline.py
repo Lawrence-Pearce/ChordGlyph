@@ -109,7 +109,7 @@ def get_median_difference_beats(beats):
 def compact_chord(harte, cfg=None):
     """Compact harte notation"""
     cfg = cfg or CONFIG
-    quality_names = quality_map(cfg.compact_level)
+    quality_names = quality_map(cfg.compact_level, cfg.ascii_only)
     if harte in ("N", "X"):
         return harte
     root, _, rest = harte.partition(":")
@@ -339,12 +339,14 @@ def write_to_file(filepath, content):
     """Write content to filepath, create subdirs if needed."""
     output = Path(filepath)
     try:
-        if output.read_text(encoding="utf-8") == content:
+        if output.read_text(encoding="utf-8-sig") == content:
             return      # unchanged: spare the player's disk a rewrite
     except (OSError, UnicodeDecodeError):
         pass
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(content, encoding="utf-8")
+    # The byte-order mark tells the chord player the file is UTF-8 (for ø).
+    # Without one it uses the player's default codepage, usually Latin-1.
+    output.write_text(content, encoding="utf-8-sig")
 
 
 def save_cache(cache_path, data):
@@ -450,13 +452,21 @@ def safe_process(file_path):
         return file_path, repr(e)
 
 # Init functions
+# Chord quality names for each level. docs/chord-names.md shows every one of
+# them, and a test checks that page against these tables: change both.
+#
+# Short (level 2) keeps names to four characters or fewer with a two-letter
+# root (G#s4), because the widest name sets every cell's width. The one
+# exception is minor-major 7th (G#mM7), which is rare.
 QUALITY_SHORT = {
     "maj": "", "min": "m", "aug": "a", "dim": "d",
-    "sus2": "sus2", "sus4": "sus4",
+    "sus2": "s2", "sus4": "s4",
     "maj6": "6", "min6": "m6",
     "7": "7", "maj7": "M7", "min7": "m7",
-    "dim7": "d7", "hdim7": "m7b5", "minmaj7": "mM7",
+    "dim7": "d7", "hdim7": "ø", "minmaj7": "mM7",
 }
+# Short with --ascii: for player fonts that have no ø
+QUALITY_SHORT_ASCII = {**QUALITY_SHORT, "hdim7": "h"}
 QUALITY_LONG = {
     "maj": "", "min": "m", "aug": "aug", "dim": "dim",
     "sus2": "sus2", "sus4": "sus4",
@@ -466,15 +476,17 @@ QUALITY_LONG = {
 }
 
 
-def quality_map(compact_level):
+def quality_map(compact_level, ascii_only=False):
     """Harte quality -> short name, for compact level 2 (terse) or 1."""
-    return QUALITY_SHORT if compact_level == 2 else QUALITY_LONG
+    if compact_level == 2:
+        return QUALITY_SHORT_ASCII if ascii_only else QUALITY_SHORT
+    return QUALITY_LONG
 
 
 def misc_init(cfg: Config):
     global QUALITY, CONFIG
     CONFIG = cfg
-    QUALITY = quality_map(cfg.compact_level)
+    QUALITY = quality_map(cfg.compact_level, cfg.ascii_only)
 
 
 def _torch_threads():

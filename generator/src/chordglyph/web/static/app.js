@@ -57,7 +57,8 @@ toggle.addEventListener("click", () => {
 const SETTINGS_KEY = "chordglyph-settings";
 // Layout each folder's charts were last made with, to spot unapplied changes
 const APPLIED_KEY = "chordglyph-applied";
-const LAYOUT_NAMES = ["compact_level", "subdivisions", "repeat_chord_names", "confidence_threshold"];
+const LAYOUT_NAMES = ["compact_level", "subdivisions", "repeat_chord_names",
+  "confidence_threshold", "ascii_only"];
 
 const folderInput = $("folder");
 const input = (name) => document.querySelector(`[name="${name}"]`);
@@ -69,6 +70,7 @@ function readOptions() {
     compact_level: radio("compact_level"),
     subdivisions: radio("subdivisions"),
     repeat_chord_names: input("repeat_chord_names").checked,
+    ascii_only: input("ascii_only").checked,
     confidence_threshold: Number(input("confidence_threshold").value),
     jobs: Math.max(1, Number(input("jobs").value) || 1),
     existing: document.querySelector('[name="existing"]:checked').value,
@@ -106,8 +108,8 @@ function loadOptions() {
     const radio = document.querySelector(`[name="${name}"][value="${saved[name]}"]`);
     if (radio) radio.checked = true;
   }
-  if (typeof saved.repeat_chord_names === "boolean") {
-    input("repeat_chord_names").checked = saved.repeat_chord_names;
+  for (const name of ["repeat_chord_names", "ascii_only"]) {
+    if (typeof saved[name] === "boolean") input(name).checked = saved[name];
   }
   if (saved.confidence_threshold !== undefined) {
     input("confidence_threshold").value = saved.confidence_threshold;

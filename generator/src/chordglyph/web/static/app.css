@@ -361,6 +361,18 @@ a:hover {
   font-weight: 400;
   font-size: 14px;
 }
+.legend-link {
+  margin-left: 8px;
+  font-weight: 400;
+  font-size: 14px;
+  text-underline-offset: 3px;
+}
+/* a short reason after a setting, on the same line */
+.inline-help {
+  margin-left: 6px;
+  font-size: 14px;
+  opacity: 0.85;
+}
 
 /* Radio options as tilted-edge slips: the selected one turns ink */
 .choice label {

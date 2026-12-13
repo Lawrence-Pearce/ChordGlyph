@@ -28,9 +28,10 @@ off an old iPod's disk.
 
 | Setting | What it does |
 |---|---|
-| **Chord names** | **Short** `G7` fits small screens best. **Bass** `G7/3` adds the bass note, written as an interval. **Full** `G:7/3` is the raw model output (Harte notation). |
+| **Chord names** | **Short** `G7` fits small screens best. **Bass** `G7/3` adds the bass note, written as an interval. **Full** `G:7/3` is the raw model output (Harte notation). **every name** links to [Chord names](chord-names.md), which shows every chord at each level. |
 | **Cells per beat** | How finely the beat is chopped. Each line always has one cell per beat of the bar (4 in 4/4), so at 1 a line is a whole bar, at 2 (the default) half a bar, at 4 a quarter. More cells catch quick chord changes, but give more, shorter lines that scroll by faster. |
 | **Repeat the chord name** | Writes the chord again at the start of each line, instead of `%` (meaning "same as before"). Easier to read mid-song. |
+| **Write half-diminished as h, not ø** | Short names write half-diminished chords as `ø` (`Bø`). A few player fonts don't have `ø` and show a box: tick this to write `h` (`Bh`) instead. |
 | **Hide chords the model is unsure of** | Raise it if charts are full of flickering wrong chords. At *off* every chord is kept. |
 
 A preview under the settings shows a sample chart with your settings, and
@@ -122,6 +123,7 @@ or `~/.local/share/chordglyph/app`):
 uv run chordglyph-cli ~/Music                 # chart everything new
 uv run chordglyph-cli ~/Music --relayout      # ...and update existing charts from saved results
 uv run chordglyph-cli ~/Music --reformat --compact-level 1   # only update existing charts
+uv run chordglyph-cli ~/Music --relayout --ascii   # h instead of ø, for fonts without it
 uv run chordglyph-cli ~/Music -j 4 --log timing.csv
 uv run chordglyph-cli --help                  # every option
 ```

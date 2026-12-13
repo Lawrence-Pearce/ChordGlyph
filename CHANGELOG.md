@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Shorter short chord names, so one chord no longer widens a whole chart:
+  sus chords are `s2` and `s4` (`G#s4`, was `G#sus4`), and half-diminished
+  is `ø` (`Bø`, was `Bm7b5`). Use **Update their look** to change charts
+  you've already made.
+- New setting, **Write half-diminished as h, not ø**, for player fonts
+  without `ø` (`--ascii` on the command line)
+- Charts are written with a UTF-8 byte-order mark, so the player always
+  reads them as UTF-8
+- New [chord names](docs/chord-names.md) page listing every chord at each
+  level, linked from the app
+
 ## v0.1.0 (12 December 2026)
 
 First public release.
