@@ -38,6 +38,9 @@ class Progress:
             self.inline = False
         self.done = 0
         self.failed = 0
+        self.reused = 0             # files rebuilt from the cache: near-instant
+        self.reused_time = 0.0      # time not spent listening: left out of the ETA
+        self._last_update = None
         self.last_name = ""
         self.start = time.perf_counter()
         self._line_open = False     # an unfinished inline line is on screen
@@ -45,9 +48,16 @@ class Progress:
         if draw_now:                # off when others may still print (pool startup)
             self._draw()
 
-    def update(self, name, error="", output=None):
+    def update(self, name, error="", output=None, reused=False):
         """Record one finished job; report `error` above the bar if it failed.
-        `output` (the file written) is passed on to the listener only."""
+        `output` (the file written) is passed on to the listener only.
+        `reused` marks a job that reused cached results: it took moments, so
+        it doesn't count towards the time per song behind the ETA."""
+        now = time.perf_counter()
+        if reused:
+            self.reused += 1
+            self.reused_time += now - (self._last_update or self.start)
+        self._last_update = now
         self.done += 1
         self.last_name = name
         if error:
@@ -56,10 +66,15 @@ class Progress:
         elapsed = time.perf_counter() - self.start
         self._emit({
             "type": "file", "name": name, "error": error, "output": output,
+            "reused": reused,
             "done": self.done, "failed": self.failed, "total": self.total,
             "elapsed": elapsed, "eta": self._eta_seconds(elapsed),
         })
         self._draw()
+
+    def exclude(self, seconds):
+        """Leave `seconds` (e.g. loading the models) out of the ETA."""
+        self.reused_time += seconds
 
     def message(self, text, redraw=True):
         """Print text on its own line without mangling the bar."""
@@ -94,9 +109,12 @@ class Progress:
         print(text, file=self.stream, flush=True)
 
     def _eta_seconds(self, elapsed):
-        if not self.done:
+        listened = self.done - self.reused
+        if self.done == self.total:
+            return 0.0
+        if not listened:
             return None
-        return elapsed / self.done * (self.total - self.done)
+        return (elapsed - self.reused_time) / listened * (self.total - self.done)
 
     def _line(self):
         elapsed = time.perf_counter() - self.start

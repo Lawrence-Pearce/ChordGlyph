@@ -37,6 +37,7 @@ class Config:
     overwrite: bool = False # reprocess files that already have output
     reformat: bool = False  # rebuild .chord files from cached inference only
     reinfer: bool = False   # ignore cached inference and run the models again
+    relayout: bool = False  # also rebuild existing charts that have cached inference
     verbosity: int = 1      # library output: 0 = none, 1 = startup only, 2 = all
 
     #  chord output
@@ -109,6 +110,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--reinfer", action="store_true", default=d["reinfer"],
         help="Ignore cached inference results and run the models again. "
              "(default: use the cache when present)",
+    )
+    p.add_argument(
+        "--relayout", action="store_true", default=d["relayout"],
+        help="Also rebuild songs that already have a chart, from their cached "
+             "results (fast: no listening), so a layout change reaches every "
+             "song. Charts without cached results are left alone. (default: off)",
     )
     p.add_argument(
         "-v", "--verbosity", type=int, choices=(0, 1, 2), default=d["verbosity"],

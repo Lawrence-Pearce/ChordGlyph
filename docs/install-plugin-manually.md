@@ -1,6 +1,6 @@
 # Installing the chord player by hand
 
-The ChordGlyph app can install the plugin for you (**File 3** in the window).
+The ChordGlyph app can install the plugin for you (step 4, along the bottom of the window).
 If you'd rather do it yourself, or the app can't:
 
 1. **Find your Rockbox version and model.** On the player: **System ›

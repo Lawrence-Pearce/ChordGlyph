@@ -94,7 +94,7 @@ Windows and macOS warn about apps downloaded from the internet.
 3. Press **Make the charts**. Each song takes a few seconds, so a big library
    is a leave-it-overnight job. You can stop at any time and carry on later.
 
-![The ChordGlyph window: choose a music folder, pick how charts should look, then make the charts](docs/images/gui-light.png)
+![The ChordGlyph window: four steps on one screen. Choose a music folder, pick how charts look with a live preview, make the charts with a log of each song, and install the chord player on your iPod](docs/images/gui-light.png)
 
 Chart your music on your computer, not straight off the player: old players
 read files slowly. More in the [usage guide](docs/usage.md).

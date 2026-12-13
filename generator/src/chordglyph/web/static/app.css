@@ -1,6 +1,10 @@
 /* ChordGlyph app styles. Built from lawrencepearce.au's own pieces (stripe
    logo, folder cards, the case-file sheet, the colour band) so the app
-   reads as part of the same site. Colours only come from brand.css. */
+   reads as part of the same site. Colours only come from brand.css.
+
+   On a laptop-sized window or larger, the four steps sit in two columns
+   that fit the window: nothing to scroll past, so step 4 (the player) is
+   always in view. Narrow windows stack them and the page scrolls. */
 
 * {
   box-sizing: border-box;
@@ -14,11 +18,11 @@ body {
   background: var(--cream);
   color: var(--ink);
   font-family: var(--font-body);
-  font-size: 17px;
-  line-height: 1.5;
+  font-size: 16px;
+  line-height: 1.45;
 }
 
-h1, h2, p, figure, dl {
+h1, h2, p, figure, dl, pre {
   margin: 0;
 }
 
@@ -43,52 +47,76 @@ a:hover {
   white-space: nowrap;
 }
 
-/* Typed-document face: only for things a typewriter would have typed
-   (paths, counts, chart text), never general labels */
+/* Typed-document face: only for things a typewriter or terminal would
+   print (paths, counts, chart text), never general labels */
 .typed {
   font-family: var(--font-doc);
   font-size: 0.86em;
 }
 
 .fill-turquoise { fill: var(--turquoise); }
-.fill-azure { fill: var(--azure); }
-.fill-cobalt { fill: var(--cobalt); }
+
+[hidden] {
+  display: none !important;
+}
 
 /* ===== Header ===== */
 .site-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 88px;
-  padding: 20px var(--page-padding);
+  gap: 12px 28px;
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 12px var(--page-padding);
 }
 
 .logo {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  flex: 0 0 auto;
 }
-
 .logo-mark {
   display: block;
   width: auto;
-  height: 34px;
+  height: 28px;
 }
-
 .wordmark {
   font-family: var(--font-heading);
-  font-size: 22px;
+  font-size: 19px;
   font-weight: 700;
   letter-spacing: -0.02em;
   text-transform: uppercase;
 }
 
+.tagline {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--grey);
+  font-size: 15px;
+}
+
+.header-links {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex: 0 0 auto;
+  font-size: 15px;
+}
+.header-links a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+.header-links .typed {
+  color: var(--grey);
+}
+
 .theme-toggle {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 0;
   background: none;
@@ -99,8 +127,8 @@ a:hover {
   color: var(--accent);
 }
 .theme-toggle svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
 }
 .icon-moon,
 [data-theme="dark"] .icon-sun {
@@ -110,51 +138,39 @@ a:hover {
   display: block;
 }
 
-/* ===== Page ===== */
-.page {
+.color-band {
+  display: flex;
+  flex: 0 0 auto;
+  height: 6px;
+}
+.color-band span {
+  flex: 1;
+}
+.color-band span:nth-child(1) { background: var(--turquoise); }
+.color-band span:nth-child(2) { background: var(--azure); }
+.color-band span:nth-child(3) { background: var(--cobalt); }
+
+/* ===== Layout ===== */
+.app {
   flex: 1;
   width: 100%;
-  max-width: 920px;
+  max-width: 1600px;
   margin: 0 auto;
-  padding: 24px var(--page-padding) 72px;
+  padding: 8px var(--page-padding) 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 36px;
+}
+
+.column {
   display: flex;
   flex-direction: column;
-  gap: 56px;
+  gap: 36px;
+  min-height: 0;
 }
-
-.hero {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.eyebrow {
-  color: var(--teal-deep);
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.headline {
-  font-family: var(--font-heading);
-  font-size: clamp(30px, 5.4vw, 58px);
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -0.03em;
-  text-transform: uppercase;
-  overflow-wrap: anywhere;
-}
-.headline span {
-  display: block;
-}
-.headline-name {
-  color: var(--accent);
-}
-
-.intro {
-  max-width: 560px;
-  color: var(--grey);
-  font-size: 18px;
-  line-height: 1.6;
+/* room for the folder tab that sticks up above the first card */
+.column > :first-child {
+  margin-top: 16px;
 }
 
 /* ===== Buttons ===== */
@@ -162,13 +178,14 @@ a:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 12px 24px;
+  min-height: 42px;
+  padding: 10px 20px;
   border: 0;
   font: inherit;
   font-weight: 500;
   text-decoration: none;
   cursor: pointer;
+  white-space: nowrap;
 }
 .button:disabled {
   cursor: not-allowed;
@@ -194,10 +211,10 @@ a:hover {
 }
 
 .button-accent {
-  padding: 15px 32px;
+  padding: 12px 28px;
   background: var(--accent);
   color: var(--cream);
-  font-size: 18px;
+  font-size: 17px;
 }
 .button-accent:hover:not(:disabled) {
   background: var(--ink);
@@ -207,7 +224,7 @@ a:hover {
 .text-link {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 42px;
   padding: 0;
   border: 0;
   background: none;
@@ -224,8 +241,8 @@ a:hover {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 32px clamp(20px, 4vw, 36px);
+  gap: 12px;
+  padding: 18px clamp(18px, 2.4vw, 28px) 20px;
 }
 
 /* Folder tab: takes the card's colour, edge cut at the stripe angle */
@@ -235,9 +252,9 @@ a:hover {
   bottom: 100%;
   left: 0;
   width: 38%;
-  height: 16px;
+  height: 14px;
   background: inherit;
-  clip-path: polygon(0 0, calc(100% - 6.7px) 0, 100% 100%, 0 100%);
+  clip-path: polygon(0 0, calc(100% - 5.9px) 0, 100% 100%, 0 100%);
 }
 
 .card-turquoise {
@@ -256,43 +273,72 @@ a:hover {
   color: inherit;
 }
 
-/* The typed label on a file folder */
+.folder-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* The typed label on a file folder: the step number */
 .folder-label {
   font-family: var(--font-doc);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
 }
 
-.folder-title {
+.folder-title,
+.doc-title {
   font-family: var(--font-heading);
-  font-size: clamp(22px, 3vw, 32px);
+  font-size: clamp(19px, 1.7vw, 23px);
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.15;
   letter-spacing: -0.02em;
   text-transform: uppercase;
 }
 
 .folder-note {
-  max-width: 640px;
-  font-size: 16px;
+  font-size: 15px;
 }
 
 /* Inputs sit on the coloured card like paper slips */
 .path-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 10px;
 }
 
 .path-input {
-  flex: 1 1 280px;
-  min-height: 44px;
-  padding: 10px 14px;
+  flex: 1 1 240px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 12px;
   border: 2px solid var(--ink-fixed);
   border-radius: 0;
   background: var(--cream-fixed);
   color: var(--ink-fixed);
   font-family: var(--font-doc);
+  font-size: 13px;
+}
+
+/* Warning on the music card: an ink slip, so it stands out on turquoise */
+.folder-warning {
+  padding: 10px 14px;
+  background: var(--ink-fixed);
+  color: var(--cream-fixed);
+  font-size: 15px;
+}
+
+/* ===== Settings ===== */
+.settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+}
+.settings > :not(.choice) {
+  flex: 1 1 100%;
+}
+.settings-help {
+  margin-top: -4px;
   font-size: 14px;
 }
 
@@ -300,18 +346,23 @@ a:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  align-content: flex-start;
+  gap: 6px;
   margin: 0;
   padding: 0;
   border: 0;
 }
 .choice legend {
   width: 100%;
-  padding: 0 0 8px;
+  padding: 0 0 6px;
   font-weight: 700;
 }
+.legend-help {
+  font-weight: 400;
+  font-size: 14px;
+}
 
-/* Radio options as tilted-edge slips: selected one turns ink */
+/* Radio options as tilted-edge slips: the selected one turns ink */
 .choice label {
   position: relative;
   cursor: pointer;
@@ -324,11 +375,11 @@ a:hover {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
-  padding: 8px 22px 8px 16px;
+  min-height: 38px;
+  padding: 6px 18px 6px 12px;
   background: var(--cream-fixed);
   color: var(--ink-fixed);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
 }
 .choice input:checked + span {
   background: var(--ink-fixed);
@@ -338,107 +389,83 @@ a:hover {
   outline: 3px solid var(--ink-fixed);
   outline-offset: 3px;
 }
-.choice-help {
-  font-size: 15px;
-}
 
 .check,
 .field {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   cursor: pointer;
 }
-.check input {
-  width: 20px;
-  height: 20px;
+.check {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.check input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 19px;
+  height: 19px;
+  margin: 2px 0 0;
   accent-color: var(--ink-fixed);
 }
-.field input[type="range"] {
+.field > span:first-child {
+  font-weight: 700;
+}
+.range-row {
+  flex: 1 1 200px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.range-row input {
+  flex: 1 1 auto;
+  max-width: 260px;
   accent-color: var(--ink-fixed);
 }
-.small-input {
-  width: 72px;
-  min-height: 40px;
-  padding: 6px 10px;
-  border: 2px solid var(--ink-fixed);
-  border-radius: 0;
-  background: var(--cream-fixed);
-  color: var(--ink-fixed);
-  font-family: var(--font-doc);
+.range-row output {
+  min-width: 3.5em;
 }
 
-.more {
+/* Look card preview: the sample, then what the player shows, in ink.
+   Shown here when there's room; short windows use step 3's preview tab. */
+.look-preview {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-}
-.more summary {
-  min-height: 32px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.more[open] summary {
-  margin-bottom: 14px;
-}
-.more > label + label {
-  margin-top: 14px;
-}
-
-/* Warning on the music card: an ink slip, so it stands out on turquoise */
-.folder-warning {
-  max-width: 640px;
-  padding: 14px 18px;
-  background: var(--ink-fixed);
-  color: var(--cream-fixed);
-  font-size: 16px;
-}
-
-/* Layout preview: a cream paper slip on the layout card */
-.layout-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 22px clamp(16px, 3vw, 24px);
-  background: var(--cream-fixed);
-  color: var(--ink-fixed);
-}
-.preview-title {
-  margin: 0 0 4px;
-  font-family: var(--font-heading);
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  text-transform: uppercase;
+  gap: 8px;
+  min-height: 0;
 }
 .preview-label {
-  font-size: 15px;
+  font-size: 14px;
 }
-.layout-source {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 4px 18px;
-  margin: 0 0 6px;
-  font-family: var(--font-doc);
-  font-size: 13px;
-}
-.layout-source dt {
-  color: color-mix(in srgb, var(--ink-fixed) 65%, transparent);
-}
-.layout-source dd {
-  margin: 0;
-}
-.layout-lines {
-  margin: 0;
-  padding: 14px 16px;
-  overflow-x: auto;
+.look-lines {
+  min-height: 0;
+  padding: 10px 14px;
+  overflow: auto;
   background: var(--ink-fixed);
   color: var(--cream-fixed);
   font-family: var(--font-doc);
-  font-size: 14px;
-  line-height: 1.7;
+  font-size: 13px;
+  line-height: 1.65;
   white-space: pre;
+}
+.short-only {
+  display: none;
+}
+
+/* "Your charts still use the old look": a cream slip with a button */
+.apply-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 10px 14px;
+  background: var(--cream-fixed);
+  color: var(--ink-fixed);
+  font-size: 15px;
+}
+.apply-hint p {
+  flex: 1 1 240px;
 }
 
 /* ===== Detected players: one row each, led by a tilted bar ===== */
@@ -446,22 +473,22 @@ a:hover {
 #plugin-players {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .player {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 24px;
-  padding: 12px 0;
+  gap: 8px 20px;
+  padding: 6px 0;
 }
 
 .player-bar {
   align-self: stretch;
-  width: 18px;
-  min-height: 44px;
-  margin-right: 14px;
+  width: 14px;
+  min-height: 38px;
+  margin-right: 10px;
   background: var(--ink-fixed);
   transform: skewX(-22.75deg);
   transform-origin: bottom;
@@ -471,13 +498,14 @@ a:hover {
 }
 
 .player-text {
-  flex: 1 1 220px;
+  flex: 1 1 200px;
   display: flex;
   flex-direction: column;
+  font-size: 15px;
 }
 .player-name {
   font-family: var(--font-heading);
-  font-size: 20px;
+  font-size: 17px;
   font-weight: 700;
 }
 
@@ -485,14 +513,26 @@ a:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 28px;
+  gap: 10px 24px;
+}
+
+.strip-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.strip-note {
+  font-size: 16px;
+}
+.strip-note strong {
+  font-weight: 700;
 }
 
 .plugin-result {
-  max-width: 640px;
-  padding: 14px 18px;
+  padding: 10px 14px;
   background: var(--cream-fixed);
   color: var(--ink-fixed);
+  font-size: 15px;
 }
 .plugin-result.is-error {
   background: var(--alert);
@@ -502,13 +542,13 @@ a:hover {
   color: inherit;
 }
 
-/* ===== The processing log: the site's case-file sheet ===== */
+/* ===== Step 3: the site's case-file sheet, with a terminal in it ===== */
 .doc {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  padding: 48px clamp(20px, 4vw, 44px) clamp(24px, 4vw, 40px);
+  gap: 12px;
+  padding: 28px clamp(18px, 2.4vw, 28px) 20px;
   border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
   background-color: color-mix(in srgb, white 45%, var(--cream));
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.12'/%3E%3C/svg%3E");
@@ -521,7 +561,7 @@ a:hover {
 .doc::before {
   content: "";
   position: absolute;
-  top: 14px;
+  top: 8px;
   left: 50%;
   width: 92px;
   height: 14px;
@@ -537,42 +577,88 @@ a:hover {
 
 .doc-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 12px;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 8px;
   border-bottom: 2px solid var(--ink);
 }
 
-.doc-title {
-  font-family: var(--font-heading);
-  font-size: clamp(20px, 2.4vw, 28px);
+/* What pressing the button will do, from a count of the folder */
+.plan {
+  font-size: 15px;
+}
+.plan strong {
   font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
-  text-transform: uppercase;
+}
+.plan .is-slow {
+  color: var(--alert);
+  font-weight: 700;
 }
 
-/* The page marker, as on the site: turquoise, azure, cobalt, ink */
-.chip {
-  display: inline-block;
-  flex: 0 0 auto;
+.run-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  font-size: 15px;
+}
+.run-options .check {
+  flex: 1 1 240px;
+}
+.run-options .check.field-inline {
+  flex: 1 1 100%;
+}
+.run-options .choice {
+  flex: 1 1 100%;
+}
+.run-options .choice .option-help {
+  flex: 1 1 100%;
+}
+/* On the cream sheet the slips follow the theme: tinted, selected in ink */
+.choice-doc label > span {
+  min-height: 34px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  color: var(--ink);
+}
+.choice-doc input:checked + span {
+  background: var(--ink);
+  color: var(--cream);
+}
+.choice-doc input:focus-visible + span {
+  outline-color: var(--accent);
+}
+.choice-doc input[value="relisten"]:checked + span {
+  background: var(--alert);
+  color: var(--alert-ink);
+}
+.run-options .check input,
+.run-options .small-input {
+  accent-color: var(--accent);
+}
+.field-inline .small-input {
+  margin-top: -4px;
+}
+.option-help {
+  display: block;
+  color: var(--grey);
+  font-size: 14px;
+}
+.small-input {
   width: 64px;
-  height: 16px;
-  background: linear-gradient(
-    to right,
-    var(--turquoise) 0 25%,
-    var(--azure) 0 50%,
-    var(--cobalt) 0 75%,
-    var(--ink) 0
-  );
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-doc);
+  font-size: 13px;
 }
 
 .run-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 28px;
+  gap: 10px 24px;
 }
 
 .alert-text {
@@ -580,157 +666,189 @@ a:hover {
   font-weight: 700;
 }
 
-.progress {
-  position: relative;
+/* The terminal: a fixed ink panel in both themes, monospaced throughout.
+   Progress is a text bar, [#########.........], like a command line tool. */
+.terminal {
+  --t-bg: var(--ink-fixed);
+  --t-fg: var(--cream-fixed);
+  --t-dim: color-mix(in srgb, var(--cream-fixed) 55%, var(--ink-fixed));
+  --t-ok: var(--turquoise);
+  --t-new: var(--azure);
+  --t-fail: var(--alert-on-ink);
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-}
-
-/* Progress bar: the logo stripes, repeated and tilted, sliding while busy */
-.progress-track {
-  height: 28px;
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
-  overflow: hidden;
-}
-.progress-fill {
-  width: 0;
-  height: 100%;
-  background: repeating-linear-gradient(
-    112.75deg,
-    var(--turquoise) 0 22px,
-    var(--azure) 22px 44px,
-    var(--cobalt) 44px 66px
-  );
-  background-size: 71.6px 100%;
-  transition: width 0.4s ease;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .is-running .progress-fill {
-    animation: slide 1.2s linear infinite;
-  }
-}
-@keyframes slide {
-  to {
-    background-position: 71.6px 0;
-  }
-}
-
-.doc-fields {
-  display: grid;
-  grid-template-columns: minmax(120px, max-content) 1fr;
-  gap: 0 28px;
-}
-.doc-fields dt,
-.doc-fields dd {
-  margin: 0;
-  padding: 10px 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
-}
-.doc-fields dt {
+  min-height: 150px;
+  background: var(--t-bg);
+  color: var(--t-fg);
   font-family: var(--font-doc);
-  font-size: 13px;
-  line-height: 1.9;
-  color: var(--grey);
-}
-.doc-fields dd {
-  min-width: 0;
-}
-.current {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 12.5px;
+  line-height: 1.6;
 }
 
-.status {
-  color: var(--grey);
+.terminal-tabs {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid color-mix(in srgb, var(--cream-fixed) 18%, transparent);
 }
-
-/* Rubber stamp, as in the site's booklet pages */
-.stamp {
-  position: absolute;
-  right: 4px;
-  bottom: -8px;
-  padding: 4px 12px;
-  border: 3px solid var(--alert);
-  color: var(--alert);
-  font-family: var(--font-doc);
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  transform: rotate(-6deg);
-  opacity: 0.88;
-  pointer-events: none;
-}
-
-.failures summary {
-  font-weight: 700;
+.terminal-tab {
+  padding: 7px 14px;
+  border: 0;
+  border-right: 1px solid color-mix(in srgb, var(--cream-fixed) 18%, transparent);
+  background: none;
+  color: var(--t-dim);
+  font: inherit;
   cursor: pointer;
 }
-.failures ul {
-  margin: 12px 0 0;
-  padding-left: 20px;
-  line-height: 1.8;
+.terminal-tab[aria-selected="true"] {
+  background: color-mix(in srgb, var(--cream-fixed) 10%, transparent);
+  color: var(--t-fg);
+}
+.terminal-tab:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.terminal-tab:focus-visible {
+  outline: 2px solid var(--t-ok);
+  outline-offset: -2px;
+}
+.spinner {
+  margin-left: auto;
+  padding: 7px 14px;
+  color: var(--t-ok);
 }
 
-.exhibit {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.terminal-bar {
+  padding: 10px 14px 0;
+  white-space: pre;
+  overflow: hidden;
 }
-.exhibit figcaption {
-  font-family: var(--font-doc);
-  font-size: 13px;
-  color: var(--grey);
+.terminal-bar .bar-fill {
+  color: var(--t-ok);
 }
-.exhibit-text {
-  margin: 0;
-  padding: 16px;
-  overflow-x: auto;
-  border-left: 0;
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  font-family: var(--font-doc);
-  font-size: 14px;
-  line-height: 1.7;
+.terminal-bar .bar-empty {
+  color: var(--t-dim);
 }
 
-/* ===== Footer ===== */
-.site-footer {
-  display: flex;
-  flex-direction: column;
+.terminal-body {
+  scrollbar-width: thin;
+  scrollbar-color: var(--t-dim) transparent;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 10px 14px 12px;
+  overflow: auto;
 }
-.color-band {
-  display: flex;
-  height: 16px;
+#log p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-.color-band span {
-  flex: 1;
+#layout-lines {
+  margin-top: 8px;
+  font: inherit;
+  white-space: pre;
 }
-.color-band span:nth-child(1) { background: var(--turquoise); }
-.color-band span:nth-child(2) { background: var(--azure); }
-.color-band span:nth-child(3) { background: var(--cobalt); }
-
-.footer-text {
-  padding: 20px var(--page-padding);
-  background: var(--ink-fixed);
-  color: var(--cream-fixed);
-  font-size: 15px;
-}
-.footer-text a {
-  color: inherit;
+#chart-text {
+  margin-top: 6px;
+  font: inherit;
+  white-space: pre;
 }
 
-[hidden] {
-  display: none !important;
+.t-dim { color: var(--t-dim); }
+.t-ok { color: var(--t-ok); }
+.t-new { color: var(--t-new); }
+.t-fail { color: var(--t-fail); }
+.t-tag {
+  display: inline-block;
+  min-width: 9ch;
 }
 
-@media (max-width: 560px) {
-  .doc-fields {
-    grid-template-columns: 1fr;
+/* ===== Wide windows: two columns and a strip, fitted to the window =====
+   Last in the file so it overrides the base rules above. */
+@media (min-width: 1000px) and (min-height: 600px) {
+  body {
+    height: 100vh;
+    overflow: hidden;
   }
-  .doc-fields dt {
-    padding-bottom: 0;
-    border-bottom: 0;
+  .site-header {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  body {
+    --page-padding: clamp(20px, 3vw, 48px);
+  }
+  .app {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: clamp(20px, 2.4vw, 36px);
+    min-height: 0;
+    padding-bottom: 20px;
+  }
+  .column {
+    gap: 30px;
+  }
+  /* Each column scrolls on its own if the window is short */
+  .column {
+    overflow-y: auto;
+    padding-right: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--ink) 35%, transparent) transparent;
+  }
+  /* Right column: the charts sheet takes the spare height (never less than
+     its contents) and the log inside it scrolls */
+  .column:nth-child(2) .doc {
+    flex: 1 0 auto;
+  }
+  .app {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  /* Step 4 as a strip along the bottom of the window: always in view */
+  .player-strip {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 36px;
+    padding-top: 22px;
+    padding-bottom: 22px;
+  }
+  .player-strip .folder-title {
+    font-size: clamp(22px, 2vw, 30px);
+  }
+  .player-strip::before {
+    width: 18%;
+  }
+  .player-strip .folder-head {
+    flex: 0 0 auto;
+  }
+  .player-strip .strip-body {
+    flex: 1 1 360px;
+  }
+  .player-strip #plugin-players:empty {
+    display: none;
+  }
+  .player-strip .plugin-result {
+    flex: 1 1 100%;
+    order: 10;
+  }
+  /* Look card fills its column; its preview takes the spare height, and
+     scrolls rather than pushing the card past the window */
+  .card-azure {
+    flex: 1 1 0;
+  }
+  .look-preview {
+    flex: 1 1 0;
+  }
+  .look-lines {
+    flex: 1 1 0;
+    min-height: 110px;
+  }
+}
+
+/* Short windows: the preview moves into step 3's terminal, as a tab */
+@media (min-width: 1000px) and (min-height: 600px) and (max-height: 959px) {
+  .look-preview {
+    display: none;
+  }
+  .short-only {
+    display: revert;
   }
 }

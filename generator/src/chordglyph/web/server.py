@@ -43,30 +43,45 @@ DEFAULT_PORT = 47613
 # Options the page may set, with the type each must have.
 GUI_OPTIONS = {
     "compact_level": int, "subdivisions": int, "repeat_chord_names": bool,
-    "overwrite": bool, "confidence_threshold": float, "jobs": int, "reformat": bool,
+    "confidence_threshold": float, "jobs": int, "existing": str,
 }
 DEFAULTS = {f.name: f.default for f in fields(Config) if f.name in GUI_OPTIONS}
+DEFAULTS["existing"] = "skip"
 
-# Two bars of 4/4 at 120 bpm for the layout preview. The last chord is a
-# quick passing chord the model is unsure of, so the confidence setting
-# visibly drops it.
+# What to do with songs that already have a chart. New songs are always
+# charted. "update" rebuilds charts from the cache (seconds, no listening);
+# "relisten" runs the models again on every song (as slow as the first time).
+EXISTING = {
+    "skip": {},
+    "update": {"relayout": True},
+    "relisten": {"overwrite": True, "reinfer": True},
+}
+
+# Four bars of 4/4 at 120 bpm for the layout preview: steady chords, a
+# change mid-bar, and one quick passing chord the model is unsure of, so
+# the confidence setting visibly drops it.
 LAYOUT_SAMPLE = {
-    "beats": [i * 0.5 for i in range(9)],
-    "downbeats": [0.0, 2.0, 4.0],
+    "beats": [i * 0.5 for i in range(17)],
+    "downbeats": [0.0, 2.0, 4.0, 6.0, 8.0],
     "chords": [
         [0.0, 1.0, "C:maj", 0.9],
         [1.0, 2.0, "A:min7", 0.8],
         [2.0, 3.5, "F:maj7/3", 0.85],
         [3.5, 4.0, "G:7/5", 0.35],
+        [4.0, 6.0, "C:maj/3", 0.9],
+        [6.0, 7.0, "G:sus4", 0.75],
+        [7.0, 8.0, "G:7", 0.85],
     ],
 }
 LAYOUT_SOURCE = [
     {"bar": 1, "chord": "C:maj", "beats": "2 beats"},
-    {"bar": 1, "chord": "A:min7", "beats": "2 beats"},
-    {"bar": 2, "chord": "F:maj7/3", "beats": "3 beats"},
-    {"bar": 2, "chord": "G:7/5", "beats": "1 beat, model unsure"},
+    {"bar": 1, "chord": "A:min7", "beats": "2"},
+    {"bar": 2, "chord": "F:maj7/3", "beats": "3"},
+    {"bar": 2, "chord": "G:7/5", "beats": "1, model unsure"},
+    {"bar": 3, "chord": "C:maj/3", "beats": "4"},
+    {"bar": 4, "chord": "G:sus4", "beats": "2"},
+    {"bar": 4, "chord": "G:7", "beats": "2"},
 ]
-
 
 class Job:
     """The one run that can be going at a time, and the events it produced."""
@@ -141,13 +156,17 @@ def pick_folder(initial=None):
 
 
 def build_config(body, need_folder=True):
-    folder = str(body.get("folder", "")).strip()
+    folder = os.path.expanduser(str(body.get("folder", "")).strip())
     if need_folder and (not folder or not os.path.isdir(folder)):
         raise ValueError("That folder doesn't exist.")
     options = {}
     for name, kind in GUI_OPTIONS.items():
         if name in body:
             options[name] = kind(body[name])
+    existing = options.pop("existing", "skip")
+    if existing not in EXISTING:
+        raise ValueError("Unknown choice for songs that already have a chart.")
+    options.update(EXISTING[existing])
     # verbosity 0: the console window is for people, not TensorFlow's notes
     cfg = replace(Config(input_dir=folder, verbosity=0), **options)
     if cfg.compact_level not in (0, 1, 2):
@@ -234,6 +253,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._preview(query.get("path", [""])[0])
         if url.path == "/api/layout":
             return self._layout(query)
+        if url.path == "/api/scan":
+            return self._scan(query.get("folder", [""])[0])
         return self._send(HTTPStatus.NOT_FOUND)
 
     def do_POST(self):
@@ -296,6 +317,18 @@ class Handler(BaseHTTPRequestHandler):
         with open(real, encoding="utf-8", errors="replace") as f:
             lines = [next(f, "") for _ in range(PREVIEW_LINES)]
         self._json({"lines": [line.rstrip("\n") for line in lines if line]})
+
+    def _scan(self, folder):
+        """How many songs in `folder` are new, and how many charts can be
+        brought up to date from saved results."""
+        folder = os.path.expanduser(folder)
+        if not folder or not os.path.isdir(folder):
+            return self._json({"error": "That folder doesn't exist."}, HTTPStatus.BAD_REQUEST)
+        try:
+            return self._json(pipeline.scan_folder(folder, Config(input_dir=folder)))
+        except OSError as e:
+            return self._json({"error": f"Couldn't read that folder: {e}"},
+                              HTTPStatus.INTERNAL_SERVER_ERROR)
 
     def _layout(self, query):
         """The sample chords laid out with the given settings, by the real

@@ -23,6 +23,12 @@
     </svg>
     <span class="wordmark">ChordGlyph</span>
   </div>
+  <p class="tagline">Chord charts that scroll along with your music, on your Rockbox player</p>
+  <nav class="header-links">
+    <span id="version" class="typed"></span>
+    <a href="https://lawrencepearce.au/projects/chordglyph/" target="_blank" rel="noopener">by Lawrence Pearce</a>
+    <a href="https://github.com/Lawrence-Pearce/ChordGlyph/blob/main/docs/usage.md" target="_blank" rel="noopener">Help</a>
+    <a href="https://github.com/Lawrence-Pearce/ChordGlyph" target="_blank" rel="noopener">Source</a>
   <button class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false">
     <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor"
          stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -33,162 +39,176 @@
       <path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5 8.5 8.5 0 1 0 20.5 14.6Z" />
     </svg>
   </button>
+  </nav>
 </header>
+<div class="color-band" aria-hidden="true"><span></span><span></span><span></span></div>
 
-<main class="page">
+<main class="app">
 
-  <section class="hero">
-    <p class="eyebrow">Chord charts for Rockbox players</p>
-    <h1 class="headline">
-      <span>Teach your iPod</span>
-      <span class="headline-name">to read chords</span>
-    </h1>
-    <p class="intro">
-      Pick your music and press start. ChordGlyph listens to every song and
-      writes a chord chart that scrolls in time on your player.
-      No subscription required, obviously.
-    </p>
-  </section>
+  <div class="column">
 
-  <!-- 1: music -->
-  <section class="folder card-turquoise" aria-labelledby="music-title">
-    <p class="folder-label">File 1 &middot; Music</p>
-    <h2 class="folder-title" id="music-title">Where's your music?</h2>
-
-    <div id="players" class="players" hidden></div>
-
-    <div class="path-row">
-      <label class="visually-hidden" for="folder">Music folder</label>
-      <input id="folder" class="path-input" type="text" spellcheck="false"
-             autocomplete="off" placeholder="Choose a folder, or paste its location">
-      <button id="pick" class="button button-dark" type="button">Choose folder&hellip;</button>
-    </div>
-    <p id="slow-warning" class="folder-warning" role="note" hidden>
-      This folder is on your player. That works, but old players read songs
-      slowly, so charting can take a lot longer than from your computer.
-      If you have the same music on this computer, chart that copy instead
-      and copy the <span class="typed">Chords</span> folders across.
-    </p>
-    <p class="folder-note">
-      Charts go into a <span class="typed">Chords</span> folder next to each song.
-      Songs that already have a chart are skipped, so you can stop and carry on later.
-    </p>
-  </section>
-
-  <!-- 2: options -->
-  <section class="folder card-azure" aria-labelledby="options-title">
-    <p class="folder-label">File 2 &middot; Layout</p>
-    <h2 class="folder-title" id="options-title">How should charts look?</h2>
-
-    <fieldset class="choice">
-      <legend>Chord names</legend>
-      <label><input type="radio" name="compact_level" value="2" checked>
-        <span>Short <span class="typed">G7</span></span></label>
-      <label><input type="radio" name="compact_level" value="1">
-        <span>Short with bass <span class="typed">G7/3</span></span></label>
-      <label><input type="radio" name="compact_level" value="0">
-        <span>Full <span class="typed">G:7/3</span></span></label>
-    </fieldset>
-
-    <fieldset class="choice">
-      <legend>Cells per beat</legend>
-      <label><input type="radio" name="subdivisions" value="1"><span>1</span></label>
-      <label><input type="radio" name="subdivisions" value="2" checked><span>2</span></label>
-      <label><input type="radio" name="subdivisions" value="4"><span>4</span></label>
-      <span class="choice-help">1 = a bar per line. More cells catch quick changes, with shorter lines.</span>
-    </fieldset>
-
-    <label class="check"><input type="checkbox" name="repeat_chord_names" checked>
-      Repeat the chord name at the start of each line</label>
-    <label class="check"><input type="checkbox" name="overwrite">
-      Redo songs that already have a chart</label>
-
-    <details class="more">
-      <summary>More settings</summary>
-      <label class="check"><input type="checkbox" name="reformat">
-        Only redo the layout of existing charts (fast: skips listening to the songs)</label>
-      <label class="field">Skip chords the model is less sure of than
-        <input type="range" name="confidence_threshold" min="0" max="0.9" step="0.05" value="0">
-        <output id="confidence-out" class="typed">0.00</output></label>
-      <label class="field">Songs at once
-        <input type="number" name="jobs" min="1" value="1" class="small-input">
-        <span class="choice-help">Uses more memory. 1 is right for most computers.</span></label>
-    </details>
-
-    <div class="layout-preview">
-      <h3 class="preview-title">What a chart will look like</h3>
-      <p class="preview-label">For these chords (two bars of 4/4):</p>
-      <dl id="layout-source" class="layout-source"></dl>
-      <p class="preview-label">your player will show:</p>
-      <pre id="layout-lines" class="layout-lines" aria-live="polite"></pre>
-    </div>
-  </section>
-
-  <!-- 3: run -->
-  <section class="doc" aria-labelledby="run-title">
-    <div class="doc-head">
-      <h2 class="doc-title" id="run-title">Processing log</h2>
-      <span class="chip" aria-hidden="true"></span>
-    </div>
-
-    <div class="run-controls">
-      <button id="start" class="button button-accent" type="button">Make the charts</button>
-      <button id="stop" class="text-link" type="button" hidden>Stop after this song</button>
-    </div>
-    <p id="run-error" class="alert-text" role="alert" hidden></p>
-
-    <div id="progress" class="progress" hidden>
-      <div class="progress-track" role="progressbar" aria-label="Songs done"
-           aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <div class="progress-fill"></div>
+    <!-- 1: music -->
+    <section class="folder card-turquoise" aria-labelledby="music-title">
+      <div class="folder-head">
+        <p class="folder-label">1 &middot; Music</p>
+        <h2 class="folder-title" id="music-title">Where's your music?</h2>
       </div>
-      <dl class="doc-fields">
-        <dt>Songs</dt><dd id="count" class="typed">0 / 0</dd>
-        <dt>Time left</dt><dd id="eta" class="typed">working it out</dd>
-        <dt>Last song</dt><dd id="current" class="typed current">&nbsp;</dd>
-      </dl>
-      <p id="status" class="status" aria-live="polite"></p>
-      <span id="stamp" class="stamp" hidden>Filed</span>
+
+      <div id="players" class="players" hidden></div>
+
+      <div class="path-row">
+        <label class="visually-hidden" for="folder">Music folder</label>
+        <input id="folder" class="path-input" type="text" spellcheck="false"
+               autocomplete="off" placeholder="Choose a folder, or paste its location">
+        <button id="pick" class="button button-dark" type="button">Choose folder&hellip;</button>
+      </div>
+      <p id="slow-warning" class="folder-warning" role="note" hidden>
+        This folder is on your player. That works, but old players read songs
+        slowly. If this computer has the same music, chart that copy instead
+        and copy the <span class="typed">Chords</span> folders across.
+      </p>
+      <p class="folder-note">
+        Each chart goes in a <span class="typed">Chords</span> folder next to its song.
+      </p>
+    </section>
+
+    <!-- 2: look -->
+    <section class="folder card-azure" aria-labelledby="look-title">
+      <div class="folder-head">
+        <p class="folder-label">2 &middot; Look</p>
+        <h2 class="folder-title" id="look-title">How should charts look?</h2>
+      </div>
+
+      <div class="settings">
+        <fieldset class="choice">
+          <legend>Chord names</legend>
+          <label><input type="radio" name="compact_level" value="2" checked>
+            <span>Short <span class="typed">G7</span></span></label>
+          <label><input type="radio" name="compact_level" value="1">
+            <span>Bass <span class="typed">G7/3</span></span></label>
+          <label><input type="radio" name="compact_level" value="0">
+            <span>Full <span class="typed">G:7/3</span></span></label>
+        </fieldset>
+
+        <fieldset class="choice">
+          <legend>Cells per beat</legend>
+          <label><input type="radio" name="subdivisions" value="1"><span>1</span></label>
+          <label><input type="radio" name="subdivisions" value="2" checked><span>2</span></label>
+          <label><input type="radio" name="subdivisions" value="4"><span>4</span></label>
+        </fieldset>
+
+        <p class="settings-help">Cells per beat: 1 puts a bar on each line; more cells catch quick chord changes.</p>
+
+        <label class="check"><input type="checkbox" name="repeat_chord_names" checked>
+          Repeat the chord name at the start of each line</label>
+
+        <label class="field" for="confidence">
+          <span>Hide chords the model is unsure of</span>
+          <span class="range-row">
+            <input id="confidence" type="range" name="confidence_threshold"
+                   min="0" max="0.9" step="0.05" value="0">
+            <output id="confidence-out" class="typed" for="confidence">off</output>
+          </span>
+        </label>
+      </div>
+
+      <div class="look-preview">
+        <p class="preview-label">What your player will show, for a sample:
+          <span id="look-source" class="typed"></span></p>
+        <pre id="look-lines" class="look-lines" aria-live="polite"></pre>
+      </div>
+      <p class="folder-note short-only">The preview tab in step 3 shows what your player will display.</p>
+
+      <div id="apply-hint" class="apply-hint" role="status" hidden>
+        <p id="apply-text"></p>
+        <button id="apply-choose" class="button button-dark" type="button">Update them</button>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="column">
+
+    <!-- 3: run -->
+    <section class="doc" aria-labelledby="run-title">
+      <div class="doc-head">
+        <p class="folder-label">3 &middot; Charts</p>
+        <h2 class="doc-title" id="run-title">Make the charts</h2>
+      </div>
+
+      <p id="plan" class="plan" aria-live="polite">Choose your music folder first.</p>
+
+      <div class="run-options">
+        <fieldset class="choice choice-doc">
+          <legend>Songs that already have a chart</legend>
+          <label><input type="radio" name="existing" value="skip" checked><span>Skip them</span></label>
+          <label><input type="radio" name="existing" value="update"><span>Update their look</span></label>
+          <label><input type="radio" name="existing" value="relisten"><span>Listen again</span></label>
+          <p id="existing-help" class="option-help"></p>
+        </fieldset>
+
+        <label class="check field-inline">
+          <input type="number" name="jobs" min="1" value="1" class="small-input">
+          <span>Songs at once
+            <span class="option-help">Leave this at 1 unless you know what you're doing:
+              more at once is often slower, not faster.</span></span></label>
+      </div>
+
+      <div class="run-controls">
+        <button id="start" class="button button-accent" type="button">Make the charts</button>
+        <button id="stop" class="text-link" type="button" hidden>Stop after this song</button>
+      </div>
+      <p id="run-error" class="alert-text" role="alert" hidden></p>
+
+      <div class="terminal">
+        <div class="terminal-tabs" role="tablist">
+          <button id="tab-preview" class="terminal-tab short-only" type="button" role="tab" aria-selected="true">preview</button>
+          <button id="tab-log" class="terminal-tab" type="button" role="tab" aria-selected="false">log</button>
+          <button id="tab-chart" class="terminal-tab" type="button" role="tab" aria-selected="false" disabled>latest chart</button>
+          <span id="spinner" class="spinner" aria-hidden="true"></span>
+        </div>
+        <div id="bar" class="terminal-bar" role="progressbar" aria-label="Songs done"
+             aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden></div>
+        <div id="preview" class="terminal-body">
+          <p class="t-dim"># what your player shows with these settings, for a sample:</p>
+          <p id="layout-source" class="t-dim"></p>
+          <pre id="layout-lines" aria-live="polite"></pre>
+        </div>
+        <div id="log" class="terminal-body" role="log" aria-live="polite" hidden></div>
+        <div id="chart" class="terminal-body" hidden>
+          <p id="chart-name" class="t-dim"></p>
+          <pre id="chart-text"></pre>
+        </div>
+      </div>
+    </section>
+
+
+  </div>
+
+  <!-- 4: player -->
+  <section class="folder card-cobalt player-strip" aria-labelledby="plugin-title">
+    <div class="folder-head">
+      <p class="folder-label">4 &middot; Player</p>
+      <h2 class="folder-title" id="plugin-title">Put the chord player on it</h2>
     </div>
-
-    <details id="failures" class="failures" hidden>
-      <summary><span id="failure-count">0</span> songs couldn't be charted</summary>
-      <ul id="failure-list" class="typed"></ul>
-    </details>
-
-    <figure id="exhibit" class="exhibit" hidden>
-      <figcaption>Exhibit: <span id="exhibit-name"></span></figcaption>
-      <pre id="exhibit-text" class="exhibit-text"></pre>
-    </figure>
-  </section>
-
-  <!-- 4: plugin -->
-  <section class="folder card-cobalt" aria-labelledby="plugin-title">
-    <p class="folder-label">File 3 &middot; Player</p>
-    <h2 class="folder-title" id="plugin-title">Put the chord player on your iPod</h2>
-    <div id="plugin-players"></div>
-    <p id="no-players" class="folder-note">
-      Plug in your player. With Rockbox it shows up as a normal drive.
-      Then press <em>Look again</em>.
-    </p>
+    <div class="strip-body">
+      <p class="strip-note">The chord player is the plugin that shows your charts
+        as a song plays. <strong>You'll probably only need to do this once.</strong></p>
+      <div id="plugin-players"></div>
+      <p id="no-players" class="folder-note">
+        No player found: plug it in (with Rockbox it shows up as a drive),
+        then press <em>Look again</em>.
+      </p>
+    </div>
     <p id="plugin-result" class="plugin-result" role="status" hidden></p>
     <div class="row-buttons">
       <button id="rescan" class="button button-light" type="button">Look again</button>
-      <a class="text-link"
-         href="https://github.com/Lawrence-Pearce/ChordGlyph/blob/main/docs/install-plugin-manually.md">Install it by hand instead</a>
+      <a class="text-link" target="_blank" rel="noopener"
+         href="https://github.com/Lawrence-Pearce/ChordGlyph/blob/main/docs/install-plugin-manually.md">Install it by hand</a>
     </div>
   </section>
 
 </main>
-
-<footer class="site-footer">
-  <div class="color-band" aria-hidden="true"><span></span><span></span><span></span></div>
-  <p class="footer-text">
-    ChordGlyph <span id="version"></span> &middot;
-    made by <a href="https://lawrencepearce.au/projects/chordglyph/">Lawrence Pearce</a> &middot;
-    <a href="https://github.com/Lawrence-Pearce/ChordGlyph">source</a>
-  </p>
-</footer>
 
 </body>
 </html>

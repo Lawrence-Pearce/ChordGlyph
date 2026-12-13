@@ -75,3 +75,69 @@ def test_timing_log(configure, tmp_path):
     with pipeline._timing_log() as write:
         write("a.mp3", "")
     assert log.read_text().splitlines()[0] == "jobs_done,elapsed_s,file,error"
+
+
+def _library(tmp_path):
+    """new.mp3 has no chart; cached.mp3 has a chart and cached results;
+    old.mp3 has a chart but nothing to rebuild it from."""
+    album = tmp_path / "Album"
+    (album / "Chords").mkdir(parents=True)
+    for name in ("new.mp3", "cached.mp3", "old.mp3"):
+        (album / name).write_bytes(b"")
+    (album / "Chords" / "cached.chord").write_text("x")
+    (album / "Chords" / "old.chord").write_text("x")
+    pipeline.save_cache(str(album / ".chord" / "cached.json"), make_data())
+    return album
+
+
+def test_relayout_picks_cached_charts_first(configure, tmp_path):
+    configure(relayout=True)
+    album = _library(tmp_path)
+    found = pipeline.find_music_files(str(tmp_path), report=lambda t: None)
+    assert found == [str(album / "cached.mp3"), str(album / "new.mp3")]
+
+
+def test_scan_folder_counts(configure, tmp_path):
+    cfg = configure()
+    _library(tmp_path)
+    assert pipeline.scan_folder(str(tmp_path), cfg) == {
+        "songs": 3, "new": 1, "cached": 1, "uncached": 1}
+
+
+def test_unchanged_chart_is_not_rewritten(tmp_path):
+    chart = tmp_path / "Chords" / "song.chord"
+    pipeline.write_to_file(chart, "same")
+    os.utime(chart, (0, 0))
+    pipeline.write_to_file(chart, "same")
+    assert chart.stat().st_mtime == 0
+    pipeline.write_to_file(chart, "changed")
+    assert chart.read_text() == "changed"
+
+
+def test_relayout_of_cached_charts_never_loads_models(configure, tmp_path, monkeypatch):
+    configure(relayout=True)
+    album = _library(tmp_path)
+    (album / "new.mp3").unlink()            # leave only charts that can be rebuilt
+
+    def no_models(*args, **kwargs):
+        raise AssertionError("models loaded for a cache-only run")
+    monkeypatch.setattr(pipeline, "ensure_models", no_models)
+
+    events = []
+    pipeline.run_jobs(listener=events.append)
+    files = [e for e in events if e["type"] == "file"]
+    assert [(e["name"], e["reused"], e["error"]) for e in files] == [
+        (os.path.join("Album", "cached.mp3"), True, "")]
+    assert events[-1]["type"] == "done"
+    assert (album / "Chords" / "cached.chord").read_text().startswith("[00:00.00]")
+
+
+def test_cached_charts_come_before_loading_models(configure, tmp_path, monkeypatch):
+    configure(relayout=True)
+    _library(tmp_path)
+    order = []
+    monkeypatch.setattr(pipeline, "ensure_models", lambda **kw: order.append("load"))
+    monkeypatch.setattr(pipeline, "safe_process",
+                        lambda f: (order.append(os.path.basename(f)), (f, ""))[1])
+    pipeline.run_jobs(listener=lambda e: None)
+    assert order == ["cached.mp3", "load", "new.mp3"]
