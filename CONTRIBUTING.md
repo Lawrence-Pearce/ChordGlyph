@@ -17,5 +17,12 @@ Bug reports, chart-quality examples and fixes are all welcome.
 - **Never commit music**, not even short clips, unless it's openly licensed
   (CC0 / public domain), and say where it came from.
 
+<!--
+Triage: open pull requests are sorted by a script that reads the first line
+of the description. Start the description with "Area:" and the part of the
+project the change touches (generator, app, plugin, installer or docs), for
+example "Area: generator", then a blank line, then the description itself.
+-->
+
 By contributing you agree your work is licensed under GPL-2.0-or-later,
 like the rest of the project.
