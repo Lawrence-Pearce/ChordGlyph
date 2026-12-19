@@ -522,7 +522,13 @@ function handle(event) {
 
 function listen() {
   const source = new EventSource("/api/events?t=" + encodeURIComponent(TOKEN));
-  source.onmessage = (message) => handle(JSON.parse(message.data));
+  source.onmessage = (message) => {
+    showError("");
+    handle(JSON.parse(message.data));
+  };
+  source.onerror = () => {
+    showError("Lost touch with ChordGlyph. Is its window still open?");
+  };
   // EventSource reconnects by itself; the server replays the run so far
 }
 
