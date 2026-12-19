@@ -104,6 +104,24 @@ def test_scan_folder_counts(configure, tmp_path):
         "songs": 3, "new": 1, "cached": 1, "uncached": 1}
 
 
+def test_name_clash_warns_only_one_gets_a_chart(configure, tmp_path):
+    configure()
+    album = _library(tmp_path)
+    (album / "new.flac").write_bytes(b"")   # same name as new.mp3, other format
+    lines = []
+    pipeline.find_music_files(str(tmp_path), report=lines.append)
+    assert "new.flac and new.mp3 share a chart name: only one gets a chart" in lines
+
+
+def test_scan_folder_warns_about_name_clash(configure, tmp_path, capsys):
+    cfg = configure()
+    album = _library(tmp_path)
+    (album / "new.flac").write_bytes(b"")
+    pipeline.scan_folder(str(tmp_path), cfg)
+    assert "new.flac and new.mp3 share a chart name: only one gets a chart" \
+        in capsys.readouterr().err
+
+
 def test_unchanged_chart_is_not_rewritten(tmp_path):
     chart = tmp_path / "Chords" / "song.chord"
     pipeline.write_to_file(chart, "same")

@@ -270,13 +270,40 @@ def _song_state(file_path, cfg):
     return "uncached"
 
 
-def scan_folder(directory, cfg):
+def _name_clashes(file_paths):
+    """One warning line per chart name shared by songs in the same folder.
+
+    Songs are found by file name, so ``Song.mp3`` and ``Song.flac`` in one
+    folder share one chart and one set of saved results: only one of them
+    gets a chart. The same name in different folders is fine."""
+    by_stem = {}
+    for file_path in file_paths:
+        folder, file_name = os.path.split(file_path)
+        stem = os.path.splitext(file_name)[0]
+        by_stem.setdefault((folder, stem), []).append(file_name)
+
+    clashes = []
+    for _key, names in sorted(by_stem.items()):
+        if len(names) < 2:
+            continue
+        names = sorted(names)
+        joined = ", ".join(names[:-1]) + " and " + names[-1]
+        clashes.append(f"{joined} share a chart name: only one gets a chart")
+    return clashes
+
+
+def scan_folder(directory, cfg, report=None):
     """Count what a run on `directory` with `cfg` would do. Doesn't touch
     the pipeline's globals, so it's safe while a run is going."""
     counts = {"songs": 0, "new": 0, "cached": 0, "uncached": 0}
+    file_paths = []
     for file_path in _audio_files(directory, cfg):
+        file_paths.append(file_path)
         counts["songs"] += 1
         counts[_song_state(file_path, cfg)] += 1
+    say = report or _stderr
+    for line in _name_clashes(file_paths):
+        say(line)
     return counts
 
 
@@ -294,9 +321,11 @@ def find_music_files(directory, report=None, cli=True):
     gives relative paths and an absolute directory gives absolute paths.
     """
     music_file_paths = []
+    file_paths = []
     skipped = relaid = 0
 
     for file_path in _audio_files(directory, CONFIG):
+        file_paths.append(file_path)
         state = _song_state(file_path, CONFIG)
         if state == "new" or CONFIG.overwrite:
             music_file_paths.append(file_path)
@@ -307,6 +336,8 @@ def find_music_files(directory, report=None, cli=True):
             skipped += 1
 
     say = report or _stderr
+    for line in _name_clashes(file_paths):
+        say(line)
     if relaid:
         say(f"Updating the layout of {relaid} existing chart{'s' if relaid != 1 else ''} "
             f"from saved results (no listening needed)")
