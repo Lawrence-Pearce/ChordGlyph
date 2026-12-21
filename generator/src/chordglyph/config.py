@@ -217,6 +217,11 @@ def _validate(p: argparse.ArgumentParser, ns: argparse.Namespace) -> None:
         p.error("--output-folder and --cache-folder must differ")
     if ns.reformat and ns.reinfer:
         p.error("--reformat and --reinfer cannot be used together")
+    if ns.relayout and ns.reinfer:
+        p.error(
+            "--relayout and --reinfer cannot be used together "
+            "(use --overwrite --reinfer to redo every chart)"
+        )
 
     ext = ns.output_ext.strip()
     if not ext.lstrip("."):
