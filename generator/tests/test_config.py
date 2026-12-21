@@ -16,6 +16,7 @@ def test_download_models_needs_no_folder():
     [],
     ["/definitely/not/here"],
     ["{d}", "--reformat", "--reinfer"],
+    ["{d}", "--relayout", "--reinfer"],
     ["{d}", "--output-folder", "a/b"],
     ["{d}", "--confidence-threshold", "2"],
     ["{d}", "--cache-folder", "Chords"],
