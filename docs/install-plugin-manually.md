@@ -18,8 +18,9 @@ If you'd rather do it yourself, or the app can't:
    Finder. On Linux, press **Ctrl+H** in most file managers.
 4. **Eject the player** properly before unplugging it.
 
-To let `.chord` files open in the plugin from the file browser, add this
-line to `.rockbox/viewers.config` on the player:
+Rockbox's file browser hides file types it doesn't know. To see `.chord`
+files there and open them in the plugin, add this line to the end of
+`.rockbox/viewers.config` on the player, then restart the player:
 
 ```
 chord,apps/chord_player,1

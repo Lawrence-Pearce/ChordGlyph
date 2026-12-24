@@ -88,6 +88,9 @@ latest one:
   which is less often than the app changes.
 - **Chord player installed**: it couldn't be compared, because you're
   offline or update checks are turned off (see [Updating](install.md#updating)).
+- **Charts are hidden in the file browser**: it was installed by an older
+  ChordGlyph, which didn't tell Rockbox about `.chord` files. Press
+  **Reinstall**, then restart the player.
 
 Comparing asks GitHub for the latest release. With no chord player on the
 player, nothing is asked until you press the button.
@@ -127,7 +130,9 @@ volume). Open the plugin's menu with the player's menu button for:
 - **Timetag Editor:** fix the timing of single lines. Changes are saved to the `.chord` file.
 
 You can also open a `.chord` file in the file browser while a song is
-playing, to show that chart for the current song.
+playing, to show that chart for the current song. Installing the chord
+player adds `.chord` files to Rockbox's list of file types; Rockbox reads
+that list when it starts, so restart the player once after installing.
 
 The plugin looks for `<song name>.chord` (or `<song title>.chord`) in the
 song's folder, in a `Chords` folder next to it, and in the chart directory

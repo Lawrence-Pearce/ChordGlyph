@@ -135,7 +135,8 @@ Plug in your player and press **Install the chord player** in ChordGlyph.
 Copy your music and its `Chords` folders across as usual.
 
 On the player, start a song, then open **Plugins › Applications ›
-chord_player**. You can also open any `.chord` file from the file browser.
+chord_player**. After you restart the player, you can also open any `.chord`
+file from the file browser.
 
 ## Download the chord player
 

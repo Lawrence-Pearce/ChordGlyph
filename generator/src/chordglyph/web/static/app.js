@@ -264,6 +264,8 @@ const PLUGIN_STATES = {
   installed: ["Chord player installed", "Reinstall"],
   current: ["Chord player up to date", "Reinstall"],
   outdated: ["A newer chord player is out", "Update the chord player"],
+  // installed by an older ChordGlyph, which left .chord files hidden
+  unregistered: ["Charts are hidden in the file browser", "Reinstall"],
 };
 
 async function showPluginStatus(device, status, button) {
@@ -278,7 +280,7 @@ async function showPluginStatus(device, status, button) {
   const [text, label] = PLUGIN_STATES[state] || PLUGIN_STATES.installed;
   status.textContent = text;
   status.hidden = !text;
-  status.classList.toggle("is-new", state === "outdated");
+  status.classList.toggle("is-new", state === "outdated" || state === "unregistered");
   if (!button.disabled) button.textContent = label;
   button.dataset.label = label;
 }
@@ -343,7 +345,8 @@ async function installPlugin(device, button) {
     result.className = "plugin-result";
     result.replaceChildren(
       "Done. On your " + device.name + ", play a song that has a chart, then open " +
-      "Plugins › Applications › chord_player. You can also select a .chord file to open it.");
+      "Plugins › Applications › chord_player. After you restart the player, you can also " +
+      "select a .chord file to open it.");
     button.textContent = "Installed";
   } catch (err) {
     result.className = "plugin-result is-error";

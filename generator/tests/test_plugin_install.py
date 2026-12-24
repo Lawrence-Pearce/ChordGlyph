@@ -101,6 +101,43 @@ def test_install_copies_the_plugin(tmp_path, monkeypatch):
     result = plugin_install.install(str(mount))
     assert (mount / ".rockbox" / "rocks" / "apps" / "chord_player.rock").read_bytes() == plugin
     assert result["file"] == "chord_player-ipod4g-rockbox-4.0.rock"
+    assert plugin_install.viewer_registered(mount)
+
+
+STOCK_VIEWERS = "txt,viewers/viewer,1\nlog,viewers/lastfm_scrobbler_viewer,4\n"
+
+
+def test_register_viewer_appends_once(tmp_path):
+    mount = make_player(tmp_path)
+    viewers = plugin_install.viewers_path(mount)
+    viewers.write_text(STOCK_VIEWERS, encoding="utf-8", newline="")
+    assert not plugin_install.viewer_registered(mount)
+    plugin_install.register_viewer(mount)
+    plugin_install.register_viewer(mount)
+    assert viewers.read_text(encoding="utf-8") == STOCK_VIEWERS + plugin_install.VIEWER_LINE + "\n"
+    assert plugin_install.viewer_registered(mount)
+
+
+@pytest.mark.parametrize("before, after", [
+    (b"txt,viewers/viewer,1\r\n", b"txt,viewers/viewer,1\r\nchord,apps/chord_player,1\r\n"),
+    (b"txt,viewers/viewer,1", b"txt,viewers/viewer,1\nchord,apps/chord_player,1\n"),
+    (None, b"chord,apps/chord_player,1\n"),
+])
+def test_register_viewer_keeps_the_file_tidy(tmp_path, before, after):
+    mount = make_player(tmp_path)
+    viewers = plugin_install.viewers_path(mount)
+    if before is not None:
+        viewers.write_bytes(before)
+    plugin_install.register_viewer(mount)
+    assert viewers.read_bytes() == after
+
+
+def test_register_viewer_leaves_an_existing_chord_line(tmp_path):
+    mount = make_player(tmp_path)
+    viewers = plugin_install.viewers_path(mount)
+    viewers.write_bytes(b"chord,apps/chord_player,2\n")   # someone's own choice of icon
+    plugin_install.register_viewer(mount)
+    assert viewers.read_bytes() == b"chord,apps/chord_player,2\n"
 
 
 def test_install_rejects_a_damaged_download(tmp_path, monkeypatch):
@@ -132,10 +169,12 @@ def test_install_on_a_drive_without_rockbox(tmp_path):
 
 # ---------- what's on the player, and daily builds from older releases ----------
 
-def _put_plugin(mount, data):
+def _put_plugin(mount, data, registered=True):
     path = plugin_install.plugin_path(mount)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
+    if registered:
+        plugin_install.register_viewer(mount)
 
 
 def _sums(**files):
@@ -167,6 +206,16 @@ def test_status_without_a_plugin_doesnt_ask_github(tmp_path, monkeypatch):
         raise AssertionError("asked GitHub")
     monkeypatch.setattr(plugin_install, "_get", no_network)
     assert plugin_install.plugin_status(make_player(tmp_path))["state"] == "missing"
+
+
+def test_status_of_an_install_that_hid_the_charts(tmp_path, monkeypatch):
+    # installed before install() wrote viewers.config: say so without asking GitHub
+    def no_network(*args, **kwargs):
+        raise AssertionError("asked GitHub")
+    monkeypatch.setattr(plugin_install, "_get", no_network)
+    mount = make_player(tmp_path)
+    _put_plugin(mount, b"new", registered=False)
+    assert plugin_install.plugin_status(mount) == {"state": "unregistered"}
 
 
 def test_status_up_to_date(tmp_path, monkeypatch):

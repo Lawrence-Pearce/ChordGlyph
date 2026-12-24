@@ -105,6 +105,14 @@ version (**System › Rockbox Info**) and get the matching file
 ([manual install](install-plugin-manually.md)). After you update Rockbox,
 install the matching plugin again.
 
+**`.chord` files don't show in the file browser**
+Rockbox hides file types it doesn't know, and only reads its list of them
+when it starts. Restart the player after installing the chord player. If
+they're still hidden, the chord player was installed by an older
+ChordGlyph: press **Reinstall** in step 4 (the strip says **Charts are
+hidden in the file browser**), eject the player and restart it. To fix it
+by hand, see [installing by hand](install-plugin-manually.md).
+
 **The plugin opens but shows no chords**
 - Does the song have a chart? Look for `Chords/<song name>.chord` next to the song.
 - Was the song renamed after charting? The chart must have the same name as the song file.

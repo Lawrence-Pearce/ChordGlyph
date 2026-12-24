@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `.chord` files show in the player's file browser. Installing the chord
+  player from the window only copied the plugin, so Rockbox hid the charts.
+  If you installed it with an earlier version, step 4 says **Charts are
+  hidden in the file browser**: press **Reinstall**, then restart the
+  player. The chord player itself hasn't changed
+
 ## v0.2.0 (13 December 2026)
 
 Coming from v0.1.0? Update by hand this once: download this release and

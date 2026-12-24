@@ -13,6 +13,11 @@ The plugin builds reproducibly: an unchanged chord_player.c gives the same
 file in every release, so comparing checksums tells whether the plugin on
 a player is the latest one.
 
+Copying the plugin isn't enough on its own: Rockbox's file browser hides
+file types it has no viewer for (with the default "Show Files: Supported"),
+so install also adds the .chord line to .rockbox/viewers.config, as
+plugin/integrate.sh does for the full Rockbox build.
+
 Release asset names come from plugin/build.sh and .github/workflows/release.yml.
 """
 
@@ -33,6 +38,7 @@ RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases/latest"
 API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RECENT_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=10"
 PLUGIN_NAME = "chord_player.rock"
+VIEWER_LINE = "chord,apps/chord_player,1"   # keep in step with plugin/integrate.sh
 
 
 class InstallError(Exception):
@@ -81,6 +87,37 @@ def plugin_path(mount) -> Path:
     return Path(mount) / ".rockbox" / "rocks" / "apps" / PLUGIN_NAME
 
 
+def viewers_path(mount) -> Path:
+    return Path(mount) / ".rockbox" / "viewers.config"
+
+
+def viewer_registered(mount) -> bool:
+    """Whether Rockbox knows .chord files (so its file browser shows them)."""
+    try:
+        text = viewers_path(mount).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return any(line.strip().lower().startswith("chord,") for line in text.splitlines())
+
+
+def register_viewer(mount):
+    """Add the .chord line to viewers.config, keeping the file's line endings.
+    Rockbox reads the file at startup, so it takes effect after a restart."""
+    if viewer_registered(mount):
+        return
+    path = viewers_path(mount)
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
+        data = b""
+    newline = b"\r\n" if b"\r\n" in data else b"\n"
+    if data and not data.endswith(b"\n"):
+        data += newline
+    tmp = path.with_name(path.name + ".part")
+    tmp.write_bytes(data + VIEWER_LINE.encode() + newline)
+    os.replace(tmp, path)
+
+
 def find_plugin(device: Device):
     """(release, rock_asset, zip_asset) for this player. The plugin comes
     from the latest release, or failing that the newest recent release that
@@ -102,13 +139,17 @@ def plugin_status(mount, check=True) -> dict:
     """Whether the chord player is on this player, and (if `check`, which
     asks GitHub) whether it's the latest one for its Rockbox version.
 
-    state: "missing", "current", "outdated", or "installed" when it couldn't
-    be compared (not checked, offline, or no build for this version).
+    state: "missing", "unregistered" (on the player, but .chord files are
+    hidden because viewers.config doesn't list them: older installs),
+    "current", "outdated", or "installed" when it couldn't be compared (not
+    checked, offline, or no build for this version).
     """
     try:
         have = hashlib.sha256(plugin_path(mount).read_bytes()).hexdigest()
     except OSError:
         return {"state": "missing"}
+    if not viewer_registered(mount):
+        return {"state": "unregistered"}
     device = device_at(mount)
     if not check or device is None:
         return {"state": "installed"}
@@ -184,5 +225,6 @@ def install(mount) -> dict:
     tmp = dest.with_name(PLUGIN_NAME + ".part")
     tmp.write_bytes(data)
     os.replace(tmp, dest)
+    register_viewer(mount)
     return {"device": device.to_dict(), "file": rock["name"],
             "release": release.get("tag_name", "")}
